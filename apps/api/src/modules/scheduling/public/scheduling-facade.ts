@@ -35,7 +35,7 @@ export interface WorkingHoursView {
   allowHalfDays: boolean;
   days: Array<{
     day: string;
-    kind: 'holiday' | 'half_day';
+    kind: 'holiday' | 'half_day' | 'open';
     opensAt: string | null;
     closesAt: string | null;
   }>;
@@ -58,7 +58,7 @@ export interface WorkingHoursCommand {
 
 export interface SpecialDayCommand {
   day: string;
-  kind: 'holiday' | 'half_day';
+  kind: 'holiday' | 'half_day' | 'open';
   opensAt?: string;
   closesAt?: string;
 }
@@ -132,8 +132,8 @@ export class SchedulingFacade {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(command.day)) {
       throw new SchedulingError('INVALID_JOURNAL', 'La fecha del día especial no es válida.');
     }
-    if (command.kind === 'holiday') {
-      await this.journal.addSpecial({ day: command.day, kind: 'holiday', opensMinute: null, closesMinute: null });
+    if (command.kind === 'holiday' || command.kind === 'open') {
+      await this.journal.addSpecial({ day: command.day, kind: command.kind, opensMinute: null, closesMinute: null });
       return this.workingHours();
     }
     const opensMinute = parseMinute(command.opensAt ?? '');

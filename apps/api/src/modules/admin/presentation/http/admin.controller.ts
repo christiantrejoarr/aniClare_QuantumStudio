@@ -6,6 +6,7 @@ import { CatalogExceptionFilter } from './catalog-exception.filter';
 import { ReviseServiceDto } from './revise-service.dto';
 import { TherapistNameDto } from './therapist.dto';
 import { SpecialDayDto, WorkingHoursDto } from './working-hours.dto';
+import { PayoutAccountDto } from './payout-account.dto';
 import { ReviseUserDto, UserCredentialsDto } from './user.dto';
 
 @Controller('admin')
@@ -40,13 +41,13 @@ export class AdminController {
   }
 
   @Patch('services/:id')
-  revise(@Param('id', ParseUUIDPipe) id: string, @Body() body: ReviseServiceDto) {
-    return this.desk.reviseService({ serviceId: id, ...body });
+  revise(@Param('id', ParseUUIDPipe) id: string, @Body() body: ReviseServiceDto, @Req() request: Request & { adminUsername?: string }) {
+    return this.desk.reviseService({ serviceId: id, ...body }, request.adminUsername ?? '');
   }
 
   @Delete('services/:id')
-  removeService(@Param('id', ParseUUIDPipe) id: string) {
-    return this.desk.removeService(id);
+  removeService(@Param('id', ParseUUIDPipe) id: string, @Req() request: Request & { adminUsername?: string }) {
+    return this.desk.removeService(id, request.adminUsername ?? '');
   }
 
   @Get('session')
@@ -85,13 +86,13 @@ export class AdminController {
   }
 
   @Patch('therapists/:id')
-  reviseTherapist(@Param('id', ParseUUIDPipe) id: string, @Body() body: TherapistNameDto) {
-    return this.desk.reviseTherapist(id, body.givenName, body.familyName);
+  reviseTherapist(@Param('id', ParseUUIDPipe) id: string, @Body() body: TherapistNameDto, @Req() request: Request & { adminUsername?: string }) {
+    return this.desk.reviseTherapist(id, body.givenName, body.familyName, request.adminUsername ?? '');
   }
 
   @Delete('therapists/:id')
-  removeTherapist(@Param('id', ParseUUIDPipe) id: string) {
-    return this.desk.removeTherapist(id);
+  removeTherapist(@Param('id', ParseUUIDPipe) id: string, @Req() request: Request & { adminUsername?: string }) {
+    return this.desk.removeTherapist(id, request.adminUsername ?? '');
   }
 
   @Get('working-hours')
@@ -100,17 +101,32 @@ export class AdminController {
   }
 
   @Put('working-hours')
-  saveWorkingHours(@Body() body: WorkingHoursDto) {
-    return this.desk.saveWorkingHours(body);
+  saveWorkingHours(@Body() body: WorkingHoursDto, @Req() request: Request & { adminUsername?: string }) {
+    return this.desk.saveWorkingHours(body, request.adminUsername ?? '');
   }
 
   @Post('working-hours/days')
-  addSpecialDay(@Body() body: SpecialDayDto) {
-    return this.desk.addSpecialDay(body);
+  addSpecialDay(@Body() body: SpecialDayDto, @Req() request: Request & { adminUsername?: string }) {
+    return this.desk.addSpecialDay(body, request.adminUsername ?? '');
   }
 
   @Delete('working-hours/days/:day')
-  removeSpecialDay(@Param('day') day: string) {
-    return this.desk.removeSpecialDay(day);
+  removeSpecialDay(@Param('day') day: string, @Req() request: Request & { adminUsername?: string }) {
+    return this.desk.removeSpecialDay(day, request.adminUsername ?? '');
+  }
+
+  @Get('payout-account')
+  payoutAccount(@Req() request: Request & { adminUsername?: string }) {
+    return this.desk.payoutAccount(request.adminUsername ?? '');
+  }
+
+  @Put('payout-account')
+  savePayoutAccount(@Body() body: PayoutAccountDto, @Req() request: Request & { adminUsername?: string }) {
+    return this.desk.savePayoutAccount(body, request.adminUsername ?? '');
+  }
+
+  @Get('payment-transactions')
+  paymentTransactions(@Req() request: Request & { adminUsername?: string }) {
+    return this.desk.paymentTransactions(request.adminUsername ?? '');
   }
 }

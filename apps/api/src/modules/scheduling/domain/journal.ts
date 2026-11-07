@@ -11,7 +11,7 @@ export interface JournalRecord {
 
 export interface SpecialDayRecord {
   day: string;
-  kind: 'holiday' | 'half_day';
+  kind: 'holiday' | 'half_day' | 'open';
   opensMinute: number | null;
   closesMinute: number | null;
 }
@@ -59,6 +59,9 @@ export function parseMinute(value: string): number | null {
 
 export function windowFor(journal: JournalRecord, specials: SpecialDayRecord[], day: string, weekday: number): DayWindow | null {
   const special = specials.find((item) => item.day === day);
+  if (special?.kind === 'open') {
+    return { date: day, opensMinute: journal.opensMinute, closesMinute: journal.closesMinute };
+  }
   if (special?.kind === 'half_day') {
     if (!journal.allowHalfDays || !weekdayOpen(journal, weekday) || special.opensMinute === null || special.closesMinute === null) {
       return null;

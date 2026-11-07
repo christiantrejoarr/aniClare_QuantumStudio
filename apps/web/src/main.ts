@@ -15,6 +15,7 @@ import { AppComponent } from './app/app.component';
 import { routes } from './app/app.routes';
 import { isDevMode, LOCALE_ID } from '@angular/core';
 import { provideServiceWorker } from '@angular/service-worker';
+import { environment } from './environments/environment';
 
 registerLocaleData(localeEsMx);
 
@@ -26,7 +27,7 @@ bootstrapApplication(AppComponent, {
     provideHttpClient(withFetch()),
     provideRouter(routes, withPreloading(PreloadAllModules), withComponentInputBinding()),
     provideServiceWorker('ngsw-worker.js', {
-      enabled: !isDevMode(),
+      enabled: !isDevMode() && (environment as { serviceWorker?: boolean }).serviceWorker !== false,
       registrationStrategy: 'registerWhenStable:30000',
     }),
   ],

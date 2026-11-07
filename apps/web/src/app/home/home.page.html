@@ -39,3 +39,7 @@
     }
   </section>
 </ion-content>
+
+@if (guestOpen()) {
+  <app-guest-form (registered)="enterReserve()" (dismissed)="guestOpen.set(false)" />
+}

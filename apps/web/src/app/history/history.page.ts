@@ -5,7 +5,7 @@ import { IonContent, IonHeader, IonRefresher, IonRefresherContent, IonTitle, Ion
 
 import { BookingApi, ReservationView } from '../core/booking-api';
 import { formatPesos, SpaTherapist } from '../core/catalog';
-import { guestCustomerId } from '../core/guest-id';
+import { registeredGuestId } from '../core/guest-id';
 import { LiveUpdates } from '../core/live-updates';
 import { TherapistApi } from '../core/therapist-api';
 
@@ -55,7 +55,13 @@ export class HistoryPage {
   }
 
   load(event?: CustomEvent): void {
-    this.api.history(guestCustomerId()).subscribe({
+    const customerId = registeredGuestId();
+    if (!customerId) {
+      this.reservations.set([]);
+      this.finish(event);
+      return;
+    }
+    this.api.history(customerId).subscribe({
       next: (reservations) => {
         this.reservations.set(reservations);
         this.errorMessage.set(null);

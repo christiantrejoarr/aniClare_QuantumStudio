@@ -48,8 +48,8 @@ export class SpecialDayDto {
   @Matches(DAY)
   day!: string;
 
-  @IsIn(['holiday', 'half_day'])
-  kind!: 'holiday' | 'half_day';
+  @IsIn(['holiday', 'half_day', 'open'])
+  kind!: 'holiday' | 'half_day' | 'open';
 
   @IsOptional()
   @IsString()

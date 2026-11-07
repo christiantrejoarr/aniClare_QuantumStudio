@@ -39,6 +39,8 @@ export class BookingController {
       serviceId: body.serviceId,
       therapistId: body.therapistId,
       startsAt: new Date(body.startsAt),
+      coverage: body.coverage,
+      settlement: body.settlement,
     });
   }
 

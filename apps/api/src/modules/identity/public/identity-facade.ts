@@ -66,8 +66,15 @@ export class IdentityFacade {
     return toView(await this.accounts.insert(requireUsername(username), requirePassword(password), role));
   }
 
+  async assertAdministrator(actorUsername: string, message: string): Promise<void> {
+    const actor = await this.requireActor(actorUsername);
+    if (actor.role !== 'admin') {
+      throw new IdentityError('NOT_AN_ADMINISTRATOR', message);
+    }
+  }
+
   async reviseUser(id: string, username: string, password: string | undefined, actorUsername: string): Promise<AdminUserView> {
-    await this.requireAdministrator(actorUsername);
+    await this.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede editar o eliminar usuarios.');
     const nextName = requireUsername(username);
     const current = (await this.accounts.list()).find((user) => user.id === id);
     if (!current) {
@@ -85,7 +92,7 @@ export class IdentityFacade {
   }
 
   async removeUser(id: string, actorUsername: string): Promise<void> {
-    await this.requireAdministrator(actorUsername);
+    await this.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede editar o eliminar usuarios.');
     const users = await this.accounts.list();
     const target = users.find((user) => user.id === id);
     if (!target) {
@@ -112,12 +119,6 @@ export class IdentityFacade {
     return actor;
   }
 
-  private async requireAdministrator(username: string): Promise<void> {
-    const actor = await this.requireActor(username);
-    if (actor.role !== 'admin') {
-      throw new IdentityError('NOT_AN_ADMINISTRATOR', 'Solo una cuenta administrador puede editar o eliminar usuarios.');
-    }
-  }
 }
 
 function toView(user: AdminUserRecord): AdminUserView {

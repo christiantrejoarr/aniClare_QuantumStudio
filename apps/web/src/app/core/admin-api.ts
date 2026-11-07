@@ -66,16 +66,34 @@ export interface WorkingHours {
 
 export interface SpecialDay {
   day: string;
-  kind: 'holiday' | 'half_day';
+  kind: 'holiday' | 'half_day' | 'open';
   opensAt: string | null;
   closesAt: string | null;
 }
 
 export type WorkingHoursDraft = Omit<WorkingHours, 'days'>;
 
+export interface PayoutAccount {
+  bankName: string;
+  holderName: string;
+  clabe: string;
+}
+
+export interface PaymentTransaction {
+  id: string;
+  reservationId: string | null;
+  amountCents: number;
+  currency: 'MXN';
+  status: 'pending' | 'paid' | 'failed' | 'cancelled';
+  provider: string;
+  providerReference: string | null;
+  createdAt: string;
+  settledAt: string | null;
+}
+
 export interface SpecialDayDraft {
   day: string;
-  kind: 'holiday' | 'half_day';
+  kind: 'holiday' | 'half_day' | 'open';
   opensAt?: string;
   closesAt?: string;
 }
@@ -202,6 +220,18 @@ export class AdminApi {
 
   removeSpecialDay(day: string): Observable<WorkingHours> {
     return this.http.delete<WorkingHours>(`${environment.apiUrl}/admin/working-hours/days/${day}`, { headers: this.headers() });
+  }
+
+  payoutAccount(): Observable<PayoutAccount> {
+    return this.http.get<PayoutAccount>(`${environment.apiUrl}/admin/payout-account`, { headers: this.headers() });
+  }
+
+  savePayoutAccount(account: PayoutAccount): Observable<PayoutAccount> {
+    return this.http.put<PayoutAccount>(`${environment.apiUrl}/admin/payout-account`, account, { headers: this.headers() });
+  }
+
+  paymentTransactions(): Observable<PaymentTransaction[]> {
+    return this.http.get<PaymentTransaction[]>(`${environment.apiUrl}/admin/payment-transactions`, { headers: this.headers() });
   }
 
   private headers(): HttpHeaders {

@@ -1,4 +1,4 @@
-import { IsISO8601, IsUUID } from 'class-validator';
+import { IsIn, IsISO8601, IsOptional, IsUUID } from 'class-validator';
 
 export class ScheduleReservationDto {
   @IsUUID()
@@ -12,4 +12,12 @@ export class ScheduleReservationDto {
 
   @IsISO8601({ strict: true })
   startsAt!: string;
+
+  @IsOptional()
+  @IsIn(['deposit', 'full'])
+  coverage?: 'deposit' | 'full';
+
+  @IsOptional()
+  @IsIn(['transfer', 'card'])
+  settlement?: 'transfer' | 'card';
 }

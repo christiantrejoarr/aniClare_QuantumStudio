@@ -238,6 +238,21 @@ describe('Reservas', () => {
     ).rejects.toMatchObject({ code: 'OUTSIDE_WORKING_HOURS' });
   });
 
+  it('cobra el precio completo cuando se elige el total', async () => {
+    const { create } = setup();
+
+    const view = await create.execute({
+      customerId: CUSTOMER_A,
+      serviceId: MASAJE,
+      therapistId: THERAPIST,
+      startsAt,
+      coverage: 'full',
+    });
+
+    expect(view.depositAmountCents).toBe(85_000);
+    expect(view.status).toBe('pending_payment');
+  });
+
   it('confirma de inmediato un servicio sin anticipo', async () => {
     const { create } = setup();
 

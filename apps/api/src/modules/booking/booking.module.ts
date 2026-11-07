@@ -1,8 +1,13 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CatalogModule } from '../catalog/catalog.module';
+import { CustomersFacade } from '../customers/public';
+import { CustomersModule } from '../customers/customers.module';
+import { PaymentsFacade } from '../payments/public';
+import { PaymentsModule } from '../payments/payments.module';
 import { SchedulingFacade } from '../scheduling/public';
 import { SchedulingModule } from '../scheduling/scheduling.module';
+import { CardCheckoutUseCase } from './application/use-cases/card-checkout.use-case';
 import { CreateReservationUseCase } from './application/use-cases/create-reservation.use-case';
 import { ConfirmReservationDepositUseCase } from './application/use-cases/confirm-reservation-deposit.use-case';
 import { CancelReservationUseCase } from './application/use-cases/cancel-reservation.use-case';
@@ -17,6 +22,7 @@ import { BOOKING_POLICY, BookingPolicy } from './domain/ports/booking-policy.por
 import { BOOKING_REPOSITORY, BookingRepository } from './domain/ports/booking-repository.port';
 import { CLOCK, Clock } from './domain/ports/clock.port';
 import { DEPOSIT_PAYMENT, DepositPayment } from './domain/ports/deposit-payment.port';
+import { PAYMENT_LEDGER, PaymentLedger } from './domain/ports/payment-ledger.port';
 import { EVENT_PUBLISHER, EventPublisher } from './domain/ports/event-publisher.port';
 import { SERVICE_CATALOG, ServiceCatalog } from './domain/ports/service-catalog.port';
 import { THERAPIST_DIRECTORY, TherapistDirectory } from './domain/ports/therapist-directory.port';
@@ -26,6 +32,7 @@ import { SchedulingModuleTherapistDirectory } from './infrastructure/scheduling/
 import { SchedulingModuleWorkingHours } from './infrastructure/scheduling/scheduling-module.working-hours';
 import { SystemClock } from './infrastructure/clock/system-clock';
 import { InProcessEventPublisher } from './infrastructure/messaging/in-process-event-publisher';
+import { PaymentsModuleLedger } from './infrastructure/payments/payments-module.ledger';
 import { ReferenceDepositPayment } from './infrastructure/payments/reference-deposit.payment';
 import { BookingSchemaInitializer } from './infrastructure/persistence/booking-schema.initializer';
 import { ReservationOrmEntity } from './infrastructure/persistence/reservation.orm-entity';
@@ -33,13 +40,29 @@ import { TypeOrmBookingRepository } from './infrastructure/persistence/typeorm-b
 import { WaitlistOrmEntity } from './infrastructure/persistence/waitlist.orm-entity';
 import { EnvBookingPolicy } from './infrastructure/policy/env-booking-policy';
 import { BookingController } from './presentation/http/booking.controller';
+import { CheckoutController } from './presentation/http/checkout.controller';
 import { BookingFacade } from './public/booking-facade';
 
 @Module({
-  imports: [CatalogModule, SchedulingModule, TypeOrmModule.forFeature([ReservationOrmEntity, WaitlistOrmEntity])],
-  controllers: [BookingController],
+  imports: [CatalogModule, SchedulingModule, PaymentsModule, CustomersModule, TypeOrmModule.forFeature([ReservationOrmEntity, WaitlistOrmEntity])],
+  controllers: [BookingController, CheckoutController],
   providers: [
     BookingSchemaInitializer,
+    {
+      provide: CardCheckoutUseCase,
+      useFactory: (
+        payments: PaymentsFacade,
+        customers: CustomersFacade,
+        reservations: GetReservationUseCase,
+        confirmDeposit: ConfirmReservationDepositUseCase,
+      ) => new CardCheckoutUseCase(payments, customers, reservations, confirmDeposit),
+      inject: [PaymentsFacade, CustomersFacade, GetReservationUseCase, ConfirmReservationDepositUseCase],
+    },
+    {
+      provide: PAYMENT_LEDGER,
+      useFactory: (payments: PaymentsFacade) => new PaymentsModuleLedger(payments),
+      inject: [PaymentsFacade],
+    },
     {
       provide: CreateReservationUseCase,
       useFactory: (
@@ -51,8 +74,9 @@ import { BookingFacade } from './public/booking-facade';
         events: EventPublisher,
         clock: Clock,
         hours: WorkingHours,
-      ) => new CreateReservationUseCase(catalog, therapists, policies, repository, deposits, events, clock, hours),
-      inject: [SERVICE_CATALOG, THERAPIST_DIRECTORY, BOOKING_POLICY, BOOKING_REPOSITORY, DEPOSIT_PAYMENT, EVENT_PUBLISHER, CLOCK, WORKING_HOURS],
+        ledger: PaymentLedger,
+      ) => new CreateReservationUseCase(catalog, therapists, policies, repository, deposits, events, clock, hours, ledger),
+      inject: [SERVICE_CATALOG, THERAPIST_DIRECTORY, BOOKING_POLICY, BOOKING_REPOSITORY, DEPOSIT_PAYMENT, EVENT_PUBLISHER, CLOCK, WORKING_HOURS, PAYMENT_LEDGER],
     },
     {
       provide: ConfirmReservationDepositUseCase,

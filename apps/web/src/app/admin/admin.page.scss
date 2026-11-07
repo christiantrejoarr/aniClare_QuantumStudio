@@ -110,6 +110,25 @@ ion-button {
   margin-top: 18px;
 }
 
+ion-button.reveal {
+  display: inline-flex;
+  width: auto;
+  height: 36px;
+  margin: 0;
+  --color: #2f4e6b;
+  --background: transparent;
+  --background-hover: transparent;
+  --ripple-color: #2f4e6b;
+}
+
+.editor ion-button.reveal,
+.fold-body ion-button.reveal,
+.gate ion-button.reveal {
+  display: inline-flex;
+  width: auto;
+  margin-top: 0;
+}
+
 .text-link {
   display: inline-block;
   margin-top: 16px;
@@ -384,18 +403,128 @@ ion-button {
   color: var(--ion-color-primary);
 }
 
-.week {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin: 8px 0 12px;
+.hours-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
 }
 
-.special {
+.weekend-switches {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.calendar-nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 8px;
+  gap: 8px;
+}
+
+.calendar-nav .hint {
+  margin: 0;
+  text-align: center;
+}
+
+.calendar-nav .icon-button:disabled {
+  opacity: 0.4;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 12px 0 4px;
+  color: var(--aniclare-navy, #2f4e6b);
+  font-weight: 700;
+}
+
+.legend-open::before,
+.legend-closed::before {
+  content: '';
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 6px;
+  border-radius: 4px;
+  vertical-align: -2px;
+}
+
+.legend-open::before {
+  background: #2f4e6b;
+}
+
+.legend-closed::before {
+  border: 1px solid #2f4e6b;
+  background: #fff;
+}
+
+.month-title {
+  margin: 18px 0 8px;
+  text-transform: capitalize;
+}
+
+.calendar-head,
+.calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.calendar-head {
+  margin-bottom: 4px;
+  color: #5c7590;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.calendar + .month-title {
+  margin-top: 22px;
+}
+
+.calendar-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 4px 0;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.calendar-day.open {
+  background: #2f4e6b;
+  color: #fbeff4;
+}
+
+.calendar-day.closed {
+  border-color: rgb(47 78 107 / 28%);
+  background: #fff;
+  color: #2f4e6b;
+}
+
+.calendar-day.today {
+  box-shadow: inset 0 0 0 2px #c6a36a;
+}
+
+.calendar-day:disabled {
+  opacity: 0.45;
+}
+
+.calendar-day small {
+  display: block;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.calendar-day.empty {
+  min-height: 44px;
 }
 
 .prices {
@@ -405,7 +534,8 @@ ion-button {
 }
 
 @media (max-width: 640px) {
-  .prices {
+  .prices,
+  .hours-range {
     grid-template-columns: 1fr;
   }
 

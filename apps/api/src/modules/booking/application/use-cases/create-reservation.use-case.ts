@@ -5,6 +5,7 @@ import { BookingPolicy } from '../../domain/ports/booking-policy.port';
 import { BookingRepository } from '../../domain/ports/booking-repository.port';
 import { Clock } from '../../domain/ports/clock.port';
 import { DepositPayment } from '../../domain/ports/deposit-payment.port';
+import { PaymentLedger } from '../../domain/ports/payment-ledger.port';
 import { EventPublisher } from '../../domain/ports/event-publisher.port';
 import { ServiceCatalog } from '../../domain/ports/service-catalog.port';
 import { TherapistDirectory } from '../../domain/ports/therapist-directory.port';
@@ -18,6 +19,8 @@ export interface ScheduleReservationCommand {
   serviceId: string;
   therapistId: string;
   startsAt: Date;
+  coverage?: 'deposit' | 'full';
+  settlement?: 'transfer' | 'card';
 }
 
 export class CreateReservationUseCase {
@@ -30,6 +33,7 @@ export class CreateReservationUseCase {
     private readonly events: EventPublisher,
     private readonly clock: Clock,
     private readonly hours: WorkingHours,
+    private readonly ledger: PaymentLedger | null = null,
   ) {}
 
   async execute(command: ScheduleReservationCommand): Promise<ReservationView> {
@@ -63,13 +67,14 @@ export class CreateReservationUseCase {
       );
     }
 
+    const due = command.coverage === 'full' ? offering.price : offering.deposit;
     const reservationId = ReservationId.generate();
     let paymentReference: string | null = null;
-    if (offering.deposit.amountCents > 0) {
+    if (due.amountCents > 0) {
       const payment = await this.deposits.request({
         reservationId,
         customerId,
-        amount: offering.deposit,
+        amount: due,
       });
       paymentReference = payment.reference;
     }
@@ -80,7 +85,7 @@ export class CreateReservationUseCase {
       serviceId,
       therapistId,
       slot,
-      depositAmount: offering.deposit,
+      depositAmount: due,
       policy: policy.cancellation,
       paymentReference,
       serviceName: offering.name,
@@ -90,6 +95,13 @@ export class CreateReservationUseCase {
     });
 
     await this.repository.saveReservation(reservation);
+    if (paymentReference && due.amountCents > 0 && this.ledger && command.settlement !== 'card') {
+      await this.ledger.recordPendingTransfer({
+        reservationId: reservation.id.value,
+        amountCents: due.amountCents,
+        reference: paymentReference,
+      });
+    }
     await this.events.publish([reservationScheduled(reservation, offering.name, now)]);
     return toReservationView(reservation);
   }

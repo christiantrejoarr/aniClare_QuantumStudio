@@ -4,7 +4,9 @@ import { HealthController } from './health.controller';
 import { AdminModule } from './modules/admin/admin.module';
 import { BookingModule } from './modules/booking/booking.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
+import { CustomersModule } from './modules/customers/customers.module';
 import { IdentityModule } from './modules/identity/identity.module';
+import { PaymentsModule } from './modules/payments/payments.module';
 import { SchedulingModule } from './modules/scheduling/scheduling.module';
 import { DatabaseModule } from './shared/infrastructure/database/database.module';
 import { LiveModule } from './shared/live/live.module';
@@ -19,8 +21,10 @@ import { LiveModule } from './shared/live/live.module';
     DatabaseModule,
     CatalogModule,
     SchedulingModule,
+    CustomersModule,
     BookingModule,
     IdentityModule,
+    PaymentsModule,
     AdminModule,
     LiveModule,
   ],

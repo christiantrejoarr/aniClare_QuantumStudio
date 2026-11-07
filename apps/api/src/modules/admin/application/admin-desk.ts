@@ -1,6 +1,7 @@
 import { BookingFacade, ReservationView } from '../../booking/public';
 import { CatalogFacade, RegisterServiceCommand, ReviseServiceCommand, ServiceView } from '../../catalog/public';
 import { AdminUserView, IdentityFacade, SessionProfile } from '../../identity/public';
+import { PaymentsFacade, PaymentTransactionView, PayoutAccountView } from '../../payments/public';
 import {
   SchedulingFacade,
   SpecialDayCommand,
@@ -15,6 +16,7 @@ export class AdminDesk {
     private readonly booking: BookingFacade,
     private readonly identity: IdentityFacade,
     private readonly scheduling: SchedulingFacade,
+    private readonly payments: PaymentsFacade,
   ) {}
 
   listReservations(): Promise<ReservationView[]> {
@@ -33,7 +35,8 @@ export class AdminDesk {
     return this.catalog.listManaged();
   }
 
-  reviseService(command: ReviseServiceCommand): Promise<ServiceView> {
+  async reviseService(command: ReviseServiceCommand, actorUsername: string): Promise<ServiceView> {
+    await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede editar servicios.');
     return this.catalog.revise(command);
   }
 
@@ -41,7 +44,8 @@ export class AdminDesk {
     return this.catalog.register(command);
   }
 
-  removeService(serviceId: string): Promise<void> {
+  async removeService(serviceId: string, actorUsername: string): Promise<void> {
+    await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede eliminar servicios.');
     return this.catalog.remove(serviceId);
   }
 
@@ -73,11 +77,13 @@ export class AdminDesk {
     return this.scheduling.register(givenName, familyName);
   }
 
-  reviseTherapist(id: string, givenName: string, familyName: string): Promise<TherapistView> {
+  async reviseTherapist(id: string, givenName: string, familyName: string, actorUsername: string): Promise<TherapistView> {
+    await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede editar terapeutas.');
     return this.scheduling.revise(id, givenName, familyName);
   }
 
-  removeTherapist(id: string): Promise<void> {
+  async removeTherapist(id: string, actorUsername: string): Promise<void> {
+    await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede eliminar terapeutas.');
     return this.scheduling.remove(id);
   }
 
@@ -85,15 +91,36 @@ export class AdminDesk {
     return this.scheduling.workingHours();
   }
 
-  saveWorkingHours(command: WorkingHoursCommand): Promise<WorkingHoursView> {
+  async saveWorkingHours(command: WorkingHoursCommand, actorUsername: string): Promise<WorkingHoursView> {
+    await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede editar las horas laborales.');
     return this.scheduling.saveWorkingHours(command);
   }
 
-  addSpecialDay(command: SpecialDayCommand): Promise<WorkingHoursView> {
+  async addSpecialDay(command: SpecialDayCommand, actorUsername: string): Promise<WorkingHoursView> {
+    await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede editar las horas laborales.');
     return this.scheduling.addSpecialDay(command);
   }
 
-  removeSpecialDay(day: string): Promise<WorkingHoursView> {
+  async removeSpecialDay(day: string, actorUsername: string): Promise<WorkingHoursView> {
+    await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede editar las horas laborales.');
     return this.scheduling.removeSpecialDay(day);
+  }
+
+  async payoutAccount(actorUsername: string): Promise<PayoutAccountView> {
+    await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede ver la cuenta de cobro.');
+    return this.payments.payoutAccount();
+  }
+
+  async savePayoutAccount(
+    account: { bankName: string; holderName: string; clabe: string },
+    actorUsername: string,
+  ): Promise<PayoutAccountView> {
+    await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede cambiar la cuenta de cobro.');
+    return this.payments.savePayoutAccount(account);
+  }
+
+  async paymentTransactions(actorUsername: string): Promise<PaymentTransactionView[]> {
+    await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede ver las transacciones.');
+    return this.payments.transactions();
   }
 }

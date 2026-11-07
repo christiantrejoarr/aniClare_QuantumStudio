@@ -1,0 +1,116 @@
+.guest-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 72px 16px 80px;
+  background: rgb(47 78 107 / 28%);
+  color-scheme: light;
+}
+
+form {
+  width: min(440px, 100%);
+  max-height: calc(100vh - 152px);
+  overflow: auto;
+  border-radius: 18px;
+  padding: 18px 22px 14px;
+  background: var(--aniclare-blush, #fbeff4);
+  color: var(--aniclare-navy, #2f4e6b);
+  box-shadow: 0 18px 36px rgb(47 78 107 / 18%);
+}
+
+h2 {
+  margin: 0 0 10px;
+  color: var(--aniclare-navy, #2f4e6b);
+  font-size: 1.35rem;
+  font-weight: 650;
+}
+
+h2::after {
+  content: '';
+  display: block;
+  width: 72px;
+  height: 3px;
+  margin-top: 8px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a88855, #c6a36a 40%, #f4e4c4 70%, #c6a36a);
+}
+
+label,
+.error {
+  display: block;
+  margin: 10px 0 2px;
+  color: var(--aniclare-ink-soft, #5c7590);
+  font-size: 0.95rem;
+}
+
+.error {
+  color: #9a3d4a;
+}
+
+input {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #e7a5c0;
+  background: transparent;
+  color: var(--aniclare-navy, #2f4e6b);
+  font: inherit;
+  font-size: 1.05rem;
+  padding: 4px 0 6px;
+  caret-color: #2f4e6b;
+}
+
+input:focus {
+  outline: none;
+  border-bottom-color: #c6a36a;
+}
+
+.phone-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid #e7a5c0;
+  color: var(--aniclare-navy, #2f4e6b);
+}
+
+.phone-row:focus-within {
+  border-bottom-color: #c6a36a;
+}
+
+.phone-row span {
+  flex: 0 0 auto;
+}
+
+.phone-row input {
+  border-bottom: 0;
+}
+
+.continue {
+  width: 100%;
+  margin-top: 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--aniclare-navy, #2f4e6b);
+  color: var(--aniclare-blush, #fbeff4);
+  font: inherit;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 10px 22px;
+}
+
+.continue:disabled {
+  opacity: 0.45;
+}
+
+.back {
+  display: block;
+  margin: 8px auto 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--aniclare-navy, #2f4e6b);
+  font: inherit;
+  font-weight: 700;
+}

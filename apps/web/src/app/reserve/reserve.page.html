@@ -4,7 +4,12 @@
   </ion-toolbar>
 </ion-header>
 
+@if (!admitted()) {
+  <app-guest-form (registered)="admit()" (dismissed)="leaveReserve()" />
+}
+
 <ion-content>
+  @if (admitted()) {
   <form class="sheet" (submit)="$event.preventDefault(); submit()">
     <ion-item lines="none">
       <ion-select
@@ -66,8 +71,44 @@
       <p class="waiting">Puedes elegir el mismo día si ese minuto sigue libre para esa terapeuta.</p>
     </div>
 
-    <ion-button expand="block" type="submit" [disabled]="submitting() || !serviceId() || !therapistId() || !slotOpen()">
-      {{ submitting() ? 'Apartando...' : 'Apartar con anticipo' }}
+    @if (needsPayment()) {
+      <section class="pay">
+        <h2>Forma de pago</h2>
+        <button type="button" class="pay-option" [class.selected]="paymentMethod() === 'card'" (click)="chooseCard()">
+          <strong>Tarjeta, Apple Pay u OXXO</strong>
+          <small>El cobro se abre en un formulario seguro de Stripe.</small>
+        </button>
+        <button type="button" class="pay-option" [class.selected]="paymentMethod() === 'transfer'" (click)="chooseTransfer()">
+          <strong>Transferencia bancaria</strong>
+          @if (instructions()?.available) {
+            <small>{{ instructions()!.bankName }} · {{ instructions()!.holderName }}</small>
+            <small>CLABE {{ instructions()!.clabe }}</small>
+          } @else {
+            <small>Todavía no hay una cuenta publicada para recibir el pago.</small>
+          }
+        </button>
+        <h2>Cuánto pagar</h2>
+        <div class="amounts">
+          @if (selectedService(); as service) {
+            @if (service.depositCents > 0) {
+              <button type="button" class="pay-option" [class.selected]="coverage() === 'deposit'" (click)="chooseCoverage('deposit')">
+                <strong>Anticipo</strong>
+                <small>{{ formatPesos(service.depositCents) }}</small>
+              </button>
+            }
+            @if (service.priceCents > service.depositCents) {
+              <button type="button" class="pay-option" [class.selected]="coverage() === 'full'" (click)="chooseCoverage('full')">
+                <strong>Total</strong>
+                <small>{{ formatPesos(service.priceCents) }}</small>
+              </button>
+            }
+          }
+        </div>
+      </section>
+    }
+
+    <ion-button expand="block" type="submit" [disabled]="!canSubmit()">
+      {{ submitting() ? 'Apartando...' : 'Continuar' }}
     </ion-button>
     @if (errorMessage()) {
       <ion-note color="danger">{{ errorMessage() }}</ion-note>
@@ -76,12 +117,45 @@
 
   @if (confirmation(); as reservation) {
     <article class="confirmation">
-      <p class="eyebrow">Cita apartada</p>
-      <h2>{{ reservation.serviceName }}</h2>
-      <p class="therapist">{{ therapistName(reservation.therapistId) }}</p>
-      <p>{{ reservation.startsAt | date: 'EEE d MMM, HH:mm' }}</p>
-      <p>Anticipo {{ formatPesos(reservation.depositAmountCents) }}</p>
-      <p>Referencia {{ reservation.paymentReference }}</p>
+      @if (reservation.depositStatus === 'pending' && instructions()?.available) {
+        <p class="eyebrow">Transfiere para apartar</p>
+        <h2>{{ reservation.serviceName }}</h2>
+        <p class="therapist">{{ therapistName(reservation.therapistId) }}</p>
+        <p>{{ reservation.startsAt | date: 'EEE d MMM, HH:mm' }}</p>
+        <p>Monto {{ formatPesos(reservation.depositAmountCents) }}</p>
+        <p>{{ instructions()!.bankName }} · {{ instructions()!.holderName }}</p>
+        <p>CLABE {{ instructions()!.clabe }}</p>
+        <button type="button" class="text-link" (click)="copyClabe()">Copiar CLABE</button>
+        @if (copyMessage()) {
+          <p>{{ copyMessage() }}</p>
+        }
+        <p>Referencia {{ reservation.paymentReference }}</p>
+        <p>El horario queda apartado hasta que llegue la transferencia con esa referencia.</p>
+      } @else {
+        <p class="eyebrow">Cita apartada</p>
+        <h2>{{ reservation.serviceName }}</h2>
+        <p class="therapist">{{ therapistName(reservation.therapistId) }}</p>
+        <p>{{ reservation.startsAt | date: 'EEE d MMM, HH:mm' }}</p>
+        <p>Anticipo {{ formatPesos(reservation.depositAmountCents) }}</p>
+        <p>Referencia {{ reservation.paymentReference }}</p>
+      }
     </article>
+  }
+
+  @if (payOpen()) {
+    <div class="pay-modal" role="dialog" aria-modal="true" aria-labelledby="pay-title">
+      <div class="pay-sheet">
+        <button type="button" class="back light" (click)="closePay()">Cerrar</button>
+        <h2 id="pay-title">Método de pago</h2>
+        <div id="stripe-checkout"></div>
+        @if (paid()) {
+          <p class="paid">Pago realizado</p>
+        }
+        @if (payNotice()) {
+          <p>{{ payNotice() }}</p>
+        }
+      </div>
+    </div>
+  }
   }
 </ion-content>

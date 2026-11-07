@@ -29,14 +29,29 @@ CREATE TABLE IF NOT EXISTS scheduling.special_days (
   kind text NOT NULL,
   opens_minute smallint,
   closes_minute smallint,
-  CONSTRAINT special_day_kind CHECK (kind IN ('holiday', 'half_day')),
+  CONSTRAINT special_day_kind CHECK (kind IN ('holiday', 'half_day', 'open')),
   CONSTRAINT special_day_hours CHECK (
-    (kind = 'holiday' AND opens_minute IS NULL AND closes_minute IS NULL)
+    (kind IN ('holiday', 'open') AND opens_minute IS NULL AND closes_minute IS NULL)
     OR (
       kind = 'half_day'
       AND opens_minute IS NOT NULL
       AND closes_minute IS NOT NULL
       AND closes_minute > opens_minute
     )
+  )
+);
+
+ALTER TABLE scheduling.special_days DROP CONSTRAINT IF EXISTS special_day_kind;
+ALTER TABLE scheduling.special_days ADD CONSTRAINT special_day_kind
+  CHECK (kind IN ('holiday', 'half_day', 'open'));
+
+ALTER TABLE scheduling.special_days DROP CONSTRAINT IF EXISTS special_day_hours;
+ALTER TABLE scheduling.special_days ADD CONSTRAINT special_day_hours CHECK (
+  (kind IN ('holiday', 'open') AND opens_minute IS NULL AND closes_minute IS NULL)
+  OR (
+    kind = 'half_day'
+    AND opens_minute IS NOT NULL
+    AND closes_minute IS NOT NULL
+    AND closes_minute > opens_minute
   )
 );

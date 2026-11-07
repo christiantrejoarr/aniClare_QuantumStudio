@@ -3,6 +3,7 @@ import { Response } from 'express';
 import { DomainError as BookingDomainError } from '../../../booking/domain/errors/domain-error';
 import { DomainError as CatalogDomainError } from '../../../catalog/domain/errors/domain-error';
 import { IdentityError } from '../../../identity/public';
+import { PaymentsError } from '../../../payments/public';
 import { SchedulingError } from '../../../scheduling/public';
 
 const HTTP_STATUS: Record<string, number> = {
@@ -25,11 +26,18 @@ const HTTP_STATUS: Record<string, number> = {
   INVALID_THERAPIST: HttpStatus.UNPROCESSABLE_ENTITY,
   INVALID_JOURNAL: HttpStatus.UNPROCESSABLE_ENTITY,
   OUTSIDE_WORKING_HOURS: HttpStatus.UNPROCESSABLE_ENTITY,
+  INVALID_PAYOUT_ACCOUNT: HttpStatus.UNPROCESSABLE_ENTITY,
+  INVALID_CLABE: HttpStatus.UNPROCESSABLE_ENTITY,
+  PAYMENT_SEAL_UNAVAILABLE: HttpStatus.SERVICE_UNAVAILABLE,
+  PAYMENT_SEAL_INVALID: HttpStatus.SERVICE_UNAVAILABLE,
 };
 
-@Catch(CatalogDomainError, BookingDomainError, IdentityError, SchedulingError)
+@Catch(CatalogDomainError, BookingDomainError, IdentityError, SchedulingError, PaymentsError)
 export class CatalogExceptionFilter implements ExceptionFilter {
-  catch(exception: CatalogDomainError | BookingDomainError | IdentityError | SchedulingError, host: ArgumentsHost): void {
+  catch(
+    exception: CatalogDomainError | BookingDomainError | IdentityError | SchedulingError | PaymentsError,
+    host: ArgumentsHost,
+  ): void {
     const response = host.switchToHttp().getResponse<Response>();
     response.status(HTTP_STATUS[exception.code] ?? HttpStatus.BAD_REQUEST).json({
       code: exception.code,

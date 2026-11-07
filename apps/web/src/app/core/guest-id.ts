@@ -1,11 +1,35 @@
 const storageKey = 'aniclare.customerId';
+const profileKey = 'aniclare.guest';
 
-export function guestCustomerId(): string {
-  const existing = localStorage.getItem(storageKey);
-  if (existing) {
-    return existing;
+export interface SavedGuest {
+  id: string;
+  givenName: string;
+  familyName: string;
+  phone: string;
+  email: string;
+}
+
+export function savedGuest(): SavedGuest | null {
+  const raw = localStorage.getItem(profileKey);
+  if (!raw) {
+    return null;
   }
-  const created = crypto.randomUUID();
-  localStorage.setItem(storageKey, created);
-  return created;
+  try {
+    const guest = JSON.parse(raw) as SavedGuest;
+    if (!guest.id || !guest.email) {
+      return null;
+    }
+    return guest;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberGuest(guest: SavedGuest): void {
+  localStorage.setItem(storageKey, guest.id);
+  localStorage.setItem(profileKey, JSON.stringify(guest));
+}
+
+export function registeredGuestId(): string | null {
+  return savedGuest()?.id ?? null;
 }

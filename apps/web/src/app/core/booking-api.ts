@@ -26,6 +26,8 @@ export interface ScheduleReservationBody {
   serviceId: string;
   therapistId: string;
   startsAt: string;
+  coverage?: 'deposit' | 'full';
+  settlement?: 'transfer' | 'card';
 }
 
 @Injectable({ providedIn: 'root' })

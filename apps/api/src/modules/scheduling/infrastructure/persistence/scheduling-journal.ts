@@ -18,7 +18,7 @@ interface JournalRow {
 
 interface SpecialRow {
   day: string;
-  kind: 'holiday' | 'half_day';
+  kind: 'holiday' | 'half_day' | 'open';
   opensMinute: number | null;
   closesMinute: number | null;
 }

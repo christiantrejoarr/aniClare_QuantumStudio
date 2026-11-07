@@ -33,6 +33,16 @@ describe('jornada', () => {
     expect(windowFor(journal, [], '2026-11-01', 0)).toBeNull();
   });
 
+  it('abre un sábado suelto aunque el interruptor de sábados esté apagado', () => {
+    const openDay: SpecialDayRecord = { day: '2026-11-07', kind: 'open', opensMinute: null, closesMinute: null };
+    expect(windowFor(journal, [openDay], '2026-11-07', 6)).toEqual({
+      date: '2026-11-07',
+      opensMinute: 10 * 60,
+      closesMinute: 14 * 60,
+    });
+    expect(windowFor(journal, [openDay], '2026-11-14', 6)).toBeNull();
+  });
+
   it('un festivo bloqueado no se puede reservar y un medio día usa su horario corto', () => {
     const holiday: SpecialDayRecord = { day: '2026-11-02', kind: 'holiday', opensMinute: null, closesMinute: null };
     const half: SpecialDayRecord = { day: '2026-11-03', kind: 'half_day', opensMinute: 10 * 60, closesMinute: 12 * 60 };

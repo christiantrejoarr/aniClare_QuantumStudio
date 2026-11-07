@@ -3,8 +3,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, HostListener, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { addIcons } from 'ionicons';
-import { pencilOutline, trashOutline } from 'ionicons/icons';
-import { forkJoin } from 'rxjs';
+import { eyeOffOutline, eyeOutline, pencilOutline, trashOutline } from 'ionicons/icons';
+import { concat, forkJoin, Observable, of } from 'rxjs';
+import { switchMap } from 'rxjs/operators';
 import {
   IonButton,
   IonContent,
@@ -20,7 +21,18 @@ import {
   IonToolbar,
 } from '@ionic/angular';
 
-import { AdminApi, AdminSession, AdminTherapist, AdminUser, ManagedService, WorkingHours } from '../core/admin-api';
+import {
+  AdminApi,
+  AdminSession,
+  AdminTherapist,
+  AdminUser,
+  ManagedService,
+  PaymentTransaction,
+  PayoutAccount,
+  SpecialDay,
+  WorkingHours,
+  WorkingHoursDraft,
+} from '../core/admin-api';
 import { ReservationView } from '../core/booking-api';
 import { formatPesos } from '../core/catalog';
 import { LiveUpdates } from '../core/live-updates';
@@ -43,6 +55,7 @@ interface UserDraft {
   username: string;
   role: 'admin' | 'staff';
   password: string;
+  passwordVisible: boolean;
   editing: boolean;
   saving: boolean;
   message: string | null;
@@ -60,33 +73,33 @@ interface TherapistDraft {
 type DeleteTarget =
   | { kind: 'service'; draft: ServiceDraft }
   | { kind: 'user'; draft: UserDraft }
-  | { kind: 'therapist'; draft: TherapistDraft }
-  | { kind: 'special'; day: string };
+  | { kind: 'therapist'; draft: TherapistDraft };
 
-type Section = 'reservas' | 'servicios' | 'terapeutas' | 'horas' | 'usuarios';
+type Section = 'reservas' | 'servicios' | 'terapeutas' | 'horas' | 'usuarios' | 'pagos';
 
-const sectionOrder: Section[] = ['reservas', 'servicios', 'terapeutas', 'horas', 'usuarios'];
+const sectionOrder: Section[] = ['reservas', 'servicios', 'terapeutas', 'horas', 'usuarios', 'pagos'];
 
-type WeekFlag =
-  | 'sunday'
-  | 'monday'
-  | 'tuesday'
-  | 'wednesday'
-  | 'thursday'
-  | 'friday'
-  | 'saturday'
-  | 'allowWeekends'
-  | 'allowHolidays'
-  | 'allowHalfDays';
+const transactionStatus: Record<PaymentTransaction['status'], string> = {
+  pending: 'Pendiente',
+  paid: 'Pagada',
+  failed: 'Rechazada',
+  cancelled: 'Cancelada',
+};
 
-const weekdays: Array<{ key: WeekFlag; label: string }> = [
-  { key: 'monday', label: 'Lun' },
-  { key: 'tuesday', label: 'Mar' },
-  { key: 'wednesday', label: 'Mié' },
-  { key: 'thursday', label: 'Jue' },
-  { key: 'friday', label: 'Vie' },
-  { key: 'saturday', label: 'Sáb' },
-  { key: 'sunday', label: 'Dom' },
+const weekdayKeys = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
+const monthNames = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
 ];
 
 const statusLabel: Record<ReservationView['status'], string> = {
@@ -122,11 +135,14 @@ export class AdminPage {
   private readonly router = inject(Router);
 
   readonly formatPesos = formatPesos;
+  readonly transactionStatus = transactionStatus;
   readonly statusLabel = statusLabel;
+  readonly calendarWeekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   readonly authenticated = signal(false);
   readonly username = signal('');
   readonly password = signal('');
-  readonly weekdays = weekdays;
+  readonly loginPasswordVisible = signal(false);
+  readonly calendarShift = signal(0);
   readonly section = signal<Section>('reservas');
   readonly sectionSlide = signal('');
   readonly dragging = signal(false);
@@ -146,16 +162,21 @@ export class AdminPage {
   readonly hours = signal<WorkingHours | null>(null);
   readonly hoursSaving = signal(false);
   readonly hoursMessage = signal<string | null>(null);
-  readonly holidayDate = signal('');
-  readonly halfDate = signal('');
-  readonly halfOpens = signal('10:00');
-  readonly halfCloses = signal('14:00');
   readonly newNote = signal<ServiceDraft | null>(null);
   readonly newUsername = signal('');
   readonly newPassword = signal('');
+  readonly newPasswordConfirm = signal('');
+  readonly newPasswordVisible = signal(false);
+  readonly confirmPasswordVisible = signal(false);
   readonly newAdministrator = signal(false);
   readonly administrator = signal(false);
   readonly userMessage = signal<string | null>(null);
+  readonly payoutBank = signal('');
+  readonly payoutHolder = signal('');
+  readonly payoutClabe = signal('');
+  readonly payoutMessage = signal<string | null>(null);
+  readonly payoutSaving = signal(false);
+  readonly transactions = signal<PaymentTransaction[]>([]);
   readonly errorMessage = signal<string | null>(null);
   readonly loading = signal(false);
   readonly busyReservation = signal<string | null>(null);
@@ -163,7 +184,7 @@ export class AdminPage {
   private readonly deleteTarget = signal<DeleteTarget | null>(null);
 
   constructor() {
-    addIcons({ pencilOutline, trashOutline });
+    addIcons({ eyeOffOutline, eyeOutline, pencilOutline, trashOutline });
     inject(LiveUpdates)
       .changes(['reservations', 'catalog', 'therapists', 'hours', 'users'])
       .subscribe(() => {
@@ -203,6 +224,7 @@ export class AdminPage {
       next: (session: AdminSession) => {
         this.api.remember(session.token);
         this.password.set('');
+        this.loginPasswordVisible.set(false);
         this.authenticated.set(true);
         this.load();
       },
@@ -224,6 +246,16 @@ export class AdminPage {
     this.newAdministrator.set(false);
     this.loading.set(false);
     this.password.set('');
+    this.loginPasswordVisible.set(false);
+    this.newPassword.set('');
+    this.newPasswordConfirm.set('');
+    this.newPasswordVisible.set(false);
+    this.confirmPasswordVisible.set(false);
+    this.payoutBank.set('');
+    this.payoutHolder.set('');
+    this.payoutClabe.set('');
+    this.payoutMessage.set(null);
+    this.transactions.set([]);
     this.reservations.set([]);
     this.drafts.set([]);
     this.users.set([]);
@@ -259,15 +291,52 @@ export class AdminPage {
       this.commitRemoveUser(target.draft);
       return;
     }
-    if (target.kind === 'special') {
-      this.commitRemoveSpecial(target.day);
-      return;
-    }
     this.commitRemoveTherapist(target.draft);
   }
 
   backHome(): void {
     void this.router.navigate(['/home']);
+  }
+
+  onPayout(field: 'bank' | 'holder' | 'clabe', event: { detail: { value?: string | number | null } }): void {
+    const value = String(event.detail.value ?? '');
+    if (field === 'bank') {
+      this.payoutBank.set(value);
+    } else if (field === 'holder') {
+      this.payoutHolder.set(value);
+    } else {
+      this.payoutClabe.set(value.replace(/\D/g, '').slice(0, 18));
+    }
+    this.payoutMessage.set(null);
+  }
+
+  savePayout(): void {
+    if (!this.administrator() || this.payoutSaving()) {
+      return;
+    }
+    const account: PayoutAccount = {
+      bankName: this.payoutBank().trim(),
+      holderName: this.payoutHolder().trim(),
+      clabe: this.payoutClabe().replace(/\D/g, ''),
+    };
+    this.payoutSaving.set(true);
+    this.payoutMessage.set(null);
+    this.api.savePayoutAccount(account).subscribe({
+      next: (saved) => {
+        this.payoutBank.set(saved.bankName);
+        this.payoutHolder.set(saved.holderName);
+        this.payoutClabe.set(saved.clabe);
+        this.payoutSaving.set(false);
+        this.payoutMessage.set('Cuenta de cobro guardada.');
+      },
+      error: (error: HttpErrorResponse) => {
+        this.payoutSaving.set(false);
+        if (this.expired(error)) {
+          return;
+        }
+        this.payoutMessage.set(this.readError(error, 'No pudimos guardar la cuenta de cobro.'));
+      },
+    });
   }
 
   onSection(event: { detail: { value?: string | number } }): void {
@@ -358,7 +427,7 @@ export class AdminPage {
   }
 
   onVisible(draft: ServiceDraft, event: { detail: { checked: boolean } }): void {
-    if (event.detail.checked === draft.active || draft.saving) {
+    if (!this.administrator() || event.detail.checked === draft.active || draft.saving) {
       return;
     }
     const previous = draft.active;
@@ -462,14 +531,52 @@ export class AdminPage {
     this.userMessage.set(null);
   }
 
-  onNewUser(field: 'username' | 'password', event: { detail: { value?: string | number | null } }): void {
+  onNewUser(field: 'username' | 'password' | 'confirm', event: { detail: { value?: string | number | null } }): void {
     const value = String(event.detail.value ?? '');
     if (field === 'username') {
       this.newUsername.set(value);
-    } else {
+    } else if (field === 'password') {
       this.newPassword.set(value);
+    } else {
+      this.newPasswordConfirm.set(value);
     }
     this.userMessage.set(null);
+  }
+
+  passwordsMatch(): boolean {
+    const password = this.newPassword();
+    return password.length >= 8 && password === this.newPasswordConfirm() && this.newUsername().trim().length >= 2;
+  }
+
+  passwordMismatch(): boolean {
+    const confirm = this.newPasswordConfirm();
+    return confirm.length > 0 && confirm !== this.newPassword();
+  }
+
+  showPassword(input: IonInput, which: 'login' | 'new' | 'confirm', event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const current = String(input.value ?? '');
+    const visible = which === 'login' ? this.loginPasswordVisible : which === 'new' ? this.newPasswordVisible : this.confirmPasswordVisible;
+    visible.update((value) => !value);
+    queueMicrotask(() => {
+      void input.getInputElement().then((element) => {
+        element.value = current;
+      });
+    });
+  }
+
+  showDraftPassword(draft: UserDraft, input: IonInput, event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    draft.passwordVisible = !draft.passwordVisible;
+    const current = draft.password;
+    this.users.set([...this.users()]);
+    queueMicrotask(() => {
+      void input.getInputElement().then((element) => {
+        element.value = current;
+      });
+    });
   }
 
   createUser(): void {
@@ -479,11 +586,18 @@ export class AdminPage {
       this.userMessage.set('El usuario necesita al menos 2 caracteres y la contraseña 8.');
       return;
     }
+    if (password !== this.newPasswordConfirm()) {
+      this.userMessage.set('Las contraseñas no coinciden.');
+      return;
+    }
     this.api.createUser(username, password, this.administrator() && this.newAdministrator()).subscribe({
       next: (user) => {
         this.users.set([...this.users(), this.toUser(user)].sort((left, right) => left.username.localeCompare(right.username)));
         this.newUsername.set('');
         this.newPassword.set('');
+        this.newPasswordConfirm.set('');
+        this.newPasswordVisible.set(false);
+        this.confirmPasswordVisible.set(false);
         this.newAdministrator.set(false);
         this.userMessage.set(user.role === 'admin' ? 'Cuenta administrador creada.' : 'Usuario creado.');
       },
@@ -499,6 +613,7 @@ export class AdminPage {
   toggleUser(draft: UserDraft): void {
     draft.editing = !draft.editing;
     draft.password = '';
+    draft.passwordVisible = false;
     draft.message = null;
     this.users.set([...this.users()]);
   }
@@ -658,126 +773,127 @@ export class AdminPage {
     });
   }
 
-  specials(kind: 'holiday' | 'half_day') {
-    return this.hours()?.days.filter((day) => day.kind === kind) ?? [];
-  }
-
   onHoursTime(field: 'opensAt' | 'closesAt', event: { detail: { value?: string | number | null } }): void {
     const journal = this.hours();
-    if (!journal) {
+    if (!journal || !this.administrator()) {
       return;
     }
     this.hours.set({ ...journal, [field]: String(event.detail.value ?? '').slice(0, 5) });
     this.hoursMessage.set(null);
   }
 
-  onHoursDay(field: WeekFlag, event: { detail: { checked: boolean } }): void {
-    const journal = this.hours();
-    if (!journal) {
+  shiftCalendars(amount: number): void {
+    const next = this.calendarShift() + amount;
+    if (next < -12 || next > 18) {
       return;
     }
-    this.hours.set({ ...journal, [field]: event.detail.checked });
+    this.calendarShift.set(next);
+  }
+
+  serviceCalendars(): ServiceCalendar[] {
+    const journal = this.hours();
+    if (!journal) {
+      return [];
+    }
+    const [year, month] = spaToday().split('-').map(Number);
+    const start = addMonths(year, month - 1, this.calendarShift());
+    return [0, 1].map((offset) => buildMonth(journal, addMonths(start.year, start.month, offset)));
+  }
+
+  weekendOn(journal: WorkingHours, day: 'saturday' | 'sunday'): boolean {
+    return journal[day] && journal.allowWeekends;
+  }
+
+  onWeekend(day: 'saturday' | 'sunday', event: { detail: { checked: boolean } }): void {
+    const journal = this.hours();
+    if (!journal || this.hoursSaving() || !this.administrator()) {
+      return;
+    }
+    if (typeof event.detail?.checked !== 'boolean') {
+      return;
+    }
+    const checked = event.detail.checked;
+    if (checked === this.weekendOn(journal, day)) {
+      return;
+    }
+    const next = { ...journal, [day]: checked };
+    next.allowWeekends = next.saturday || next.sunday;
+    this.hours.set(next);
     this.hoursMessage.set(null);
   }
 
-  onHolidayDate(event: { detail: { value?: string | number | null } }): void {
-    this.holidayDate.set(String(event.detail.value ?? '').slice(0, 10));
-  }
-
-  onHalfDate(event: { detail: { value?: string | number | null } }): void {
-    this.halfDate.set(String(event.detail.value ?? '').slice(0, 10));
-  }
-
-  onHalfTime(field: 'opens' | 'closes', event: { detail: { value?: string | number | null } }): void {
-    const value = String(event.detail.value ?? '').slice(0, 5);
-    if (field === 'opens') {
-      this.halfOpens.set(value);
+  toggleServiceDay(day: string): void {
+    const journal = this.hours();
+    if (!journal || this.hoursSaving() || !this.administrator() || day < spaToday()) {
       return;
     }
-    this.halfCloses.set(value);
+    const status = describeDay(journal, day);
+    const special = specialOn(journal, day);
+    this.hoursMessage.set(null);
+    if (status.open && special?.kind === 'open' && !weekdayIsOpen(journal, weekdayIndex(day))) {
+      this.hours.set({ ...journal, days: journal.days.filter((item) => item.day.slice(0, 10) !== day) });
+      return;
+    }
+    if (status.open) {
+      this.hours.set({ ...journal, allowHolidays: false, days: withHoliday(journal.days, day) });
+      return;
+    }
+    if (special?.kind === 'half_day' && !journal.allowHalfDays) {
+      this.hours.set({ ...journal, allowHalfDays: true });
+      return;
+    }
+    const withoutThis = journal.days.filter((item) => item.day.slice(0, 10) !== day);
+    if (describeDay({ ...journal, days: withoutThis }, day).open) {
+      this.hours.set({ ...journal, days: withoutThis });
+      return;
+    }
+    this.hours.set({ ...journal, days: withOpen(withoutThis, day) });
   }
 
   saveHours(): void {
     const journal = this.hours();
-    if (!journal) {
+    if (!journal || this.hoursSaving() || !this.administrator()) {
       return;
     }
     this.hoursSaving.set(true);
     this.hoursMessage.set(null);
-    this.api.saveWorkingHours({
-      opensAt: journal.opensAt,
-      closesAt: journal.closesAt,
-      sunday: journal.sunday,
-      monday: journal.monday,
-      tuesday: journal.tuesday,
-      wednesday: journal.wednesday,
-      thursday: journal.thursday,
-      friday: journal.friday,
-      saturday: journal.saturday,
-      allowWeekends: journal.allowWeekends,
-      allowHolidays: journal.allowHolidays,
-      allowHalfDays: journal.allowHalfDays,
-    }).subscribe({
-      next: (saved) => {
-        this.hours.set(saved);
-        this.hoursSaving.set(false);
-        this.hoursMessage.set('Jornada guardada.');
-      },
-      error: (error: HttpErrorResponse) => {
-        this.hoursSaving.set(false);
-        if (this.expired(error)) {
-          return;
-        }
-        this.hoursMessage.set(this.readError(error, 'No pudimos guardar la jornada.'));
-      },
-    });
+    const desired = journal.days.map(normalizeSpecial);
+    this.api
+      .saveWorkingHours(draftOf(journal))
+      .pipe(
+        switchMap((saved) => this.syncSpecials(saved, desired)),
+        switchMap(() => this.api.workingHours()),
+      )
+      .subscribe({
+        next: (saved) => {
+          this.hours.set(saved);
+          this.hoursSaving.set(false);
+          this.hoursMessage.set('Días guardados. La agenda volvió a leer los horarios disponibles.');
+        },
+        error: (error: HttpErrorResponse) => this.failHours(error, 'No pudimos guardar los días libres.'),
+      });
   }
 
-  addHoliday(): void {
-    const day = this.holidayDate();
-    if (!day) {
-      this.hoursMessage.set('Elige la fecha del festivo.');
-      return;
-    }
-    this.api.addSpecialDay({ day, kind: 'holiday' }).subscribe({
-      next: (saved) => {
-        this.hours.set(saved);
-        this.holidayDate.set('');
-        this.hoursMessage.set('Festivo agregado.');
-      },
-      error: (error: HttpErrorResponse) => this.failHours(error, 'No pudimos agregar el festivo.'),
-    });
-  }
-
-  addHalfDay(): void {
-    const day = this.halfDate();
-    if (!day) {
-      this.hoursMessage.set('Elige la fecha del medio día.');
-      return;
-    }
-    this.api.addSpecialDay({ day, kind: 'half_day', opensAt: this.halfOpens(), closesAt: this.halfCloses() }).subscribe({
-      next: (saved) => {
-        this.hours.set(saved);
-        this.halfDate.set('');
-        this.hoursMessage.set('Medio día agregado.');
-      },
-      error: (error: HttpErrorResponse) => this.failHours(error, 'No pudimos agregar el medio día.'),
-    });
-  }
-
-  askRemoveSpecial(day: string): void {
-    this.deleteTarget.set({ kind: 'special', day });
-    this.confirmOpen.set(true);
-  }
-
-  private commitRemoveSpecial(day: string): void {
-    this.api.removeSpecialDay(day).subscribe({
-      next: (saved) => this.hours.set(saved),
-      error: (error: HttpErrorResponse) => this.failHours(error, 'No pudimos quitar ese día.'),
-    });
+  private syncSpecials(saved: WorkingHours, desired: SpecialDay[]): Observable<WorkingHours> {
+    const current = saved.days.map(normalizeSpecial);
+    const remove = current.filter((item) => !desired.some((next) => sameSpecial(item, next)));
+    const add = desired.filter((item) => !current.some((prev) => sameSpecial(item, prev)));
+    const steps = [
+      ...remove.map((item) => this.api.removeSpecialDay(item.day)),
+      ...add.map((item) =>
+        this.api.addSpecialDay({
+          day: item.day,
+          kind: item.kind,
+          opensAt: item.opensAt ?? undefined,
+          closesAt: item.closesAt ?? undefined,
+        }),
+      ),
+    ];
+    return steps.length === 0 ? of(saved) : concat(...steps);
   }
 
   private failHours(error: HttpErrorResponse, fallback: string): void {
+    this.hoursSaving.set(false);
     if (this.expired(error)) {
       return;
     }
@@ -806,6 +922,9 @@ export class AdminPage {
         this.therapists.set(therapists.map((therapist) => this.toTherapist(therapist)));
         this.hours.set(hours);
         this.loading.set(false);
+        if (profile.administrator) {
+          this.loadPayments();
+        }
       },
       error: (error: HttpErrorResponse) => {
         this.loading.set(false);
@@ -840,6 +959,7 @@ export class AdminPage {
       username: user.username,
       role: user.role,
       password: '',
+      passwordVisible: false,
       editing: false,
       saving: false,
       message: null,
@@ -937,11 +1057,35 @@ export class AdminPage {
     };
   }
 
+  private loadPayments(): void {
+    forkJoin({
+      account: this.api.payoutAccount(),
+      transactions: this.api.paymentTransactions(),
+    }).subscribe({
+      next: ({ account, transactions }) => {
+        this.payoutBank.set(account.bankName);
+        this.payoutHolder.set(account.holderName);
+        this.payoutClabe.set(account.clabe);
+        this.transactions.set(transactions);
+      },
+      error: (error: HttpErrorResponse) => {
+        if (this.expired(error)) {
+          return;
+        }
+        this.payoutMessage.set(this.readError(error, 'No pudimos leer la cuenta de cobro.'));
+      },
+    });
+  }
+
+  private visibleSections(): Section[] {
+    return this.administrator() ? sectionOrder : sectionOrder.filter((item) => item !== 'pagos');
+  }
+
   private showSection(value: Section): void {
-    if (value === this.section()) {
+    if (value === this.section() || !this.visibleSections().includes(value)) {
       return;
     }
-    const forward = sectionOrder.indexOf(value) > sectionOrder.indexOf(this.section());
+    const forward = this.visibleSections().indexOf(value) > this.visibleSections().indexOf(this.section());
     this.section.set(value);
     const side = this.sectionSlide().endsWith('-a') ? 'b' : 'a';
     this.sectionSlide.set(`${forward ? 'forward' : 'back'}-${side}`);
@@ -955,15 +1099,17 @@ export class AdminPage {
   }
 
   private stepSection(delta: 1 | -1): void {
-    const next = sectionOrder[sectionOrder.indexOf(this.section()) + delta];
+    const sections = this.visibleSections();
+    const next = sections[sections.indexOf(this.section()) + delta];
     if (next) {
       this.showSection(next);
     }
   }
 
   private resisted(dx: number): number {
-    const index = sectionOrder.indexOf(this.section());
-    const blocked = (index <= 0 && dx > 0) || (index >= sectionOrder.length - 1 && dx < 0);
+    const sections = this.visibleSections();
+    const index = sections.indexOf(this.section());
+    const blocked = (index <= 0 && dx > 0) || (index >= sections.length - 1 && dx < 0);
     if (blocked) {
       return dx * 0.28;
     }
@@ -1003,4 +1149,153 @@ function pesosToCents(value: string): number | null {
   }
   const cents = Math.round(pesos * 100);
   return Number.isInteger(cents) ? cents : null;
+}
+
+interface CalendarCell {
+  key: string;
+  date: string | null;
+  number: number | null;
+  open: boolean;
+  half: string | null;
+  past: boolean;
+  today: boolean;
+  label: string;
+}
+
+interface ServiceCalendar {
+  id: string;
+  label: string;
+  weeks: CalendarCell[][];
+}
+
+function normalizeSpecial(day: SpecialDay): SpecialDay {
+  return {
+    day: day.day.slice(0, 10),
+    kind: day.kind,
+    opensAt: day.opensAt ? day.opensAt.slice(0, 5) : null,
+    closesAt: day.closesAt ? day.closesAt.slice(0, 5) : null,
+  };
+}
+
+function sameSpecial(left: SpecialDay, right: SpecialDay): boolean {
+  return left.day === right.day && left.kind === right.kind && left.opensAt === right.opensAt && left.closesAt === right.closesAt;
+}
+
+function withOpen(days: SpecialDay[], day: string): SpecialDay[] {
+  return [...days.filter((item) => item.day.slice(0, 10) !== day), { day, kind: 'open', opensAt: null, closesAt: null }];
+}
+
+function withHoliday(days: SpecialDay[], day: string): SpecialDay[] {
+  return [...days.filter((item) => item.day.slice(0, 10) !== day), { day, kind: 'holiday', opensAt: null, closesAt: null }];
+}
+
+function draftOf(journal: WorkingHours, patch: Partial<WorkingHoursDraft> = {}): WorkingHoursDraft {
+  return {
+    opensAt: journal.opensAt,
+    closesAt: journal.closesAt,
+    sunday: journal.sunday,
+    monday: journal.monday,
+    tuesday: journal.tuesday,
+    wednesday: journal.wednesday,
+    thursday: journal.thursday,
+    friday: journal.friday,
+    saturday: journal.saturday,
+    allowWeekends: journal.allowWeekends,
+    allowHolidays: journal.allowHolidays,
+    allowHalfDays: journal.allowHalfDays,
+    ...patch,
+  };
+}
+
+function spaToday(): string {
+  return new Date(Date.now() - 6 * 3_600_000).toISOString().slice(0, 10);
+}
+
+function addMonths(year: number, month: number, amount: number): { year: number; month: number } {
+  const index = year * 12 + month + amount;
+  const nextYear = Math.floor(index / 12);
+  return { year: nextYear, month: index - nextYear * 12 };
+}
+
+function weekdayIndex(day: string): number {
+  const [year, month, date] = day.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, date)).getUTCDay();
+}
+
+function weekdayIsOpen(journal: WorkingHours, weekday: number): boolean {
+  if ((weekday === 0 || weekday === 6) && !journal.allowWeekends) {
+    return false;
+  }
+  return journal[weekdayKeys[weekday]];
+}
+
+function specialOn(journal: WorkingHours, day: string): SpecialDay | undefined {
+  return journal.days.find((item) => item.day.slice(0, 10) === day);
+}
+
+function describeDay(journal: WorkingHours, day: string): { open: boolean; half: string | null } {
+  const special = specialOn(journal, day);
+  if (special?.kind === 'half_day') {
+    const open =
+      journal.allowHalfDays &&
+      weekdayIsOpen(journal, weekdayIndex(day)) &&
+      special.opensAt !== null &&
+      special.closesAt !== null;
+    return {
+      open,
+      half: open && special.opensAt && special.closesAt ? `${shortTime(special.opensAt)}–${shortTime(special.closesAt)}` : null,
+    };
+  }
+  if (special?.kind === 'open') {
+    return { open: true, half: null };
+  }
+  if (special?.kind === 'holiday' && !journal.allowHolidays) {
+    return { open: false, half: null };
+  }
+  return { open: weekdayIsOpen(journal, weekdayIndex(day)), half: null };
+}
+
+function shortTime(value: string): string {
+  const [hour, minute] = value.slice(0, 5).split(':');
+  return minute === '00' ? String(Number(hour)) : `${Number(hour)}:${minute}`;
+}
+
+function buildMonth(journal: WorkingHours, cursor: { year: number; month: number }): ServiceCalendar {
+  const { year, month } = cursor;
+  const mondayIndex = (new Date(Date.UTC(year, month, 1)).getUTCDay() + 6) % 7;
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const today = spaToday();
+  const cells: CalendarCell[] = [];
+  for (let index = 0; index < mondayIndex; index += 1) {
+    cells.push(emptyCell(`pad-${year}-${month}-${index}`));
+  }
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    const status = describeDay(journal, date);
+    const service = status.half ? `hay servicio de ${status.half}` : status.open ? 'hay servicio' : 'sin servicio';
+    cells.push({
+      key: date,
+      date,
+      number: day,
+      open: status.open,
+      half: status.half,
+      past: date < today,
+      today: date === today,
+      label: `${day} de ${monthNames[month]}, ${service}`,
+    });
+  }
+  let tail = 0;
+  while (cells.length % 7 !== 0) {
+    tail += 1;
+    cells.push(emptyCell(`tail-${year}-${month}-${tail}`));
+  }
+  const weeks: CalendarCell[][] = [];
+  for (let index = 0; index < cells.length; index += 7) {
+    weeks.push(cells.slice(index, index + 7));
+  }
+  return { id: `${year}-${month}`, label: `${monthNames[month]} ${year}`, weeks };
+}
+
+function emptyCell(key: string): CalendarCell {
+  return { key, date: null, number: null, open: false, half: null, past: true, today: false, label: '' };
 }

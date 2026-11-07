@@ -24,14 +24,25 @@
           (ionInput)="onUsername($event)"
         ></ion-input>
         <ion-input
+          #loginPassword
           label="Contraseña"
           labelPlacement="stacked"
           fill="outline"
-          type="password"
+          [type]="loginPasswordVisible() ? 'text' : 'password'"
           autocomplete="current-password"
           [value]="password()"
           (ionInput)="onPassword($event)"
-        ></ion-input>
+        >
+          <ion-button
+            fill="clear"
+            slot="end"
+            class="reveal"
+            [attr.aria-label]="loginPasswordVisible() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+            (click)="showPassword(loginPassword, 'login', $event)"
+          >
+            <ion-icon slot="icon-only" [name]="loginPasswordVisible() ? 'eye-off-outline' : 'eye-outline'"></ion-icon>
+          </ion-button>
+        </ion-input>
         @if (errorMessage()) {
           <p class="message">{{ errorMessage() }}</p>
         }
@@ -57,6 +68,11 @@
         <ion-segment-button value="usuarios">
           <ion-label>Usuarios</ion-label>
         </ion-segment-button>
+        @if (administrator()) {
+          <ion-segment-button value="pagos">
+            <ion-label>Pagos</ion-label>
+          </ion-segment-button>
+        }
       </ion-segment>
 
       <div
@@ -132,19 +148,21 @@
                 <h2>{{ draft.name }}</h2>
                 <p class="note-body">{{ draft.description || 'Sin nota' }}</p>
                 <p>{{ draft.durationMinutes }} min · ${{ draft.pricePesos }} · anticipo ${{ draft.depositPesos }}</p>
-                <ion-toggle [checked]="draft.active" [disabled]="draft.saving" (ionChange)="onVisible(draft, $event)">Visible en el sitio</ion-toggle>
+                <ion-toggle [checked]="draft.active" [disabled]="draft.saving || !administrator()" (ionChange)="onVisible(draft, $event)">Visible en el sitio</ion-toggle>
                 @if (draft.message) {
                   <p class="message">{{ draft.message }}</p>
                 }
               </div>
-              <div class="note-tools">
-                <button type="button" class="icon-button" (click)="toggleEdit(draft)" aria-label="Editar nota" [attr.aria-expanded]="draft.editing">
-                  <ion-icon name="pencil-outline"></ion-icon>
-                </button>
-                <button type="button" class="icon-button" (click)="removeService(draft)" aria-label="Borrar servicio" [disabled]="draft.saving">
-                  <ion-icon name="trash-outline"></ion-icon>
-                </button>
-              </div>
+              @if (administrator()) {
+                <div class="note-tools">
+                  <button type="button" class="icon-button" (click)="toggleEdit(draft)" aria-label="Editar nota" [attr.aria-expanded]="draft.editing">
+                    <ion-icon name="pencil-outline"></ion-icon>
+                  </button>
+                  <button type="button" class="icon-button" (click)="removeService(draft)" aria-label="Borrar servicio" [disabled]="draft.saving">
+                    <ion-icon name="trash-outline"></ion-icon>
+                  </button>
+                </div>
+              }
             </div>
             <div class="fold" [class.open]="draft.editing">
               <div class="fold-body" [attr.inert]="draft.editing ? null : ''">
@@ -177,14 +195,16 @@
           <article class="card sheet" [class.editing]="therapist.editing">
             <div class="card-head">
               <h2>{{ personName(therapist) }}</h2>
-              <div class="note-tools">
-                <button type="button" class="icon-button" (click)="toggleTherapist(therapist)" aria-label="Editar terapeuta" [attr.aria-expanded]="therapist.editing">
-                  <ion-icon name="pencil-outline"></ion-icon>
-                </button>
-                <button type="button" class="icon-button" (click)="removeTherapist(therapist)" aria-label="Dar de baja">
-                  <ion-icon name="trash-outline"></ion-icon>
-                </button>
-              </div>
+              @if (administrator()) {
+                <div class="note-tools">
+                  <button type="button" class="icon-button" (click)="toggleTherapist(therapist)" aria-label="Editar terapeuta" [attr.aria-expanded]="therapist.editing">
+                    <ion-icon name="pencil-outline"></ion-icon>
+                  </button>
+                  <button type="button" class="icon-button" (click)="removeTherapist(therapist)" aria-label="Dar de baja">
+                    <ion-icon name="trash-outline"></ion-icon>
+                  </button>
+                </div>
+              }
             </div>
             @if (therapist.message) {
               <p class="message">{{ therapist.message }}</p>
@@ -203,73 +223,161 @@
         <div class="deck">
         @if (hours(); as journal) {
           <article class="editor">
-            <h2>Jornada</h2>
-            <p class="hint">El cliente solo aparta dentro de estos días y horas. El mismo día sigue libre cuando la hora no está tomada.</p>
-            <div class="prices">
-              <ion-input label="Abre" labelPlacement="stacked" fill="outline" type="time" [value]="journal.opensAt" (ionInput)="onHoursTime('opensAt', $event)"></ion-input>
-              <ion-input label="Cierra" labelPlacement="stacked" fill="outline" type="time" [value]="journal.closesAt" (ionInput)="onHoursTime('closesAt', $event)"></ion-input>
+            <h2>Horario abierto</h2>
+            <p class="hint">Este es el horario en el que se atiende. Los días disponibles se eligen abajo y se guardan al final.</p>
+            <div class="hours-range">
+              <ion-input label="Abre" labelPlacement="stacked" fill="outline" type="time" [readonly]="!administrator()" [value]="journal.opensAt" (ionInput)="onHoursTime('opensAt', $event)"></ion-input>
+              <ion-input label="Cierra" labelPlacement="stacked" fill="outline" type="time" [readonly]="!administrator()" [value]="journal.closesAt" (ionInput)="onHoursTime('closesAt', $event)"></ion-input>
             </div>
-            <div class="week">
-              @for (day of weekdays; track day.key) {
-                <ion-toggle [checked]="journal[day.key]" (ionChange)="onHoursDay(day.key, $event)">{{ day.label }}</ion-toggle>
-              }
+          </article>
+          <article class="editor">
+            <div class="weekend-switches">
+              <ion-toggle [checked]="weekendOn(journal, 'saturday')" [disabled]="hoursSaving() || !administrator()" (ionChange)="onWeekend('saturday', $event)">Activar sábados</ion-toggle>
+              <ion-toggle [checked]="weekendOn(journal, 'sunday')" [disabled]="hoursSaving() || !administrator()" (ionChange)="onWeekend('sunday', $event)">Activar domingos</ion-toggle>
             </div>
-            <ion-toggle [checked]="journal.allowWeekends" (ionChange)="onHoursDay('allowWeekends', $event)">Fines de semana</ion-toggle>
-            <ion-toggle [checked]="journal.allowHolidays" (ionChange)="onHoursDay('allowHolidays', $event)">Días festivos</ion-toggle>
-            <ion-toggle [checked]="journal.allowHalfDays" (ionChange)="onHoursDay('allowHalfDays', $event)">Medios días</ion-toggle>
+            <div class="calendar-nav">
+              <button type="button" class="icon-button" (click)="shiftCalendars(-1)" [disabled]="calendarShift() <= -12" aria-label="Meses anteriores">‹</button>
+              <p class="hint">El interruptor abre o cierra los demás sábados o domingos. Una fecha que ya elegiste se queda así.</p>
+              <button type="button" class="icon-button" (click)="shiftCalendars(1)" [disabled]="calendarShift() >= 18" aria-label="Meses siguientes">›</button>
+            </div>
+            <div class="legend">
+              <span class="legend-open">Hay servicio</span>
+              <span class="legend-closed">Sin servicio</span>
+            </div>
+            @for (month of serviceCalendars(); track month.id) {
+              <h2 class="month-title">{{ month.label }}</h2>
+              <div class="calendar" role="grid" [attr.aria-label]="month.label">
+                <div class="calendar-head">
+                  @for (name of calendarWeekdays; track name) {
+                    <span>{{ name }}</span>
+                  }
+                </div>
+                @for (week of month.weeks; track $index) {
+                  <div class="calendar-week" role="row">
+                    @for (cell of week; track cell.key) {
+                      @if (cell.date) {
+                        <button
+                          type="button"
+                          class="calendar-day"
+                          [class.open]="cell.open"
+                          [class.closed]="!cell.open"
+                          [class.today]="cell.today"
+                          [disabled]="cell.past || hoursSaving()"
+                          [attr.aria-pressed]="cell.open"
+                          [attr.aria-label]="cell.label"
+                          (click)="toggleServiceDay(cell.date)"
+                        >
+                          <span>{{ cell.number }}</span>
+                          @if (cell.half) {
+                            <small>{{ cell.half }}</small>
+                          }
+                        </button>
+                      } @else {
+                        <span class="calendar-day empty"></span>
+                      }
+                    }
+                  </div>
+                }
+              </div>
+            }
             @if (hoursMessage()) {
               <p class="message">{{ hoursMessage() }}</p>
             }
-            <ion-button expand="block" (click)="saveHours()" [disabled]="hoursSaving()">Guardar jornada</ion-button>
-          </article>
-          <article class="editor">
-            <h2>Días festivos</h2>
-            <p class="hint">Con el interruptor apagado, estas fechas quedan cerradas. Encendido, se atienden con el horario de la jornada.</p>
-            <ion-input label="Fecha" labelPlacement="stacked" fill="outline" type="date" [value]="holidayDate()" (ionInput)="onHolidayDate($event)"></ion-input>
-            <ion-button expand="block" fill="outline" (click)="addHoliday()">Agregar festivo</ion-button>
-            @for (day of specials('holiday'); track day.day) {
-              <div class="special">
-                <span>{{ day.day }}</span>
-                <ion-button fill="clear" (click)="askRemoveSpecial(day.day)" aria-label="Quitar festivo">
-                  <ion-icon name="trash-outline"></ion-icon>
-                </ion-button>
-              </div>
-            }
-          </article>
-          <article class="editor">
-            <h2>Medios días</h2>
-            <p class="hint">Con el interruptor apagado, la fecha queda cerrada. Encendido, solo abre el horario corto, y solo si ese día de la semana está abierto.</p>
-            <ion-input label="Fecha" labelPlacement="stacked" fill="outline" type="date" [value]="halfDate()" (ionInput)="onHalfDate($event)"></ion-input>
-            <div class="prices">
-              <ion-input label="Abre" labelPlacement="stacked" fill="outline" type="time" [value]="halfOpens()" (ionInput)="onHalfTime('opens', $event)"></ion-input>
-              <ion-input label="Cierra" labelPlacement="stacked" fill="outline" type="time" [value]="halfCloses()" (ionInput)="onHalfTime('closes', $event)"></ion-input>
-            </div>
-            <ion-button expand="block" fill="outline" (click)="addHalfDay()">Agregar medio día</ion-button>
-            @for (day of specials('half_day'); track day.day) {
-              <div class="special">
-                <span>{{ day.day }} · {{ day.opensAt }}–{{ day.closesAt }}</span>
-                <ion-button fill="clear" (click)="askRemoveSpecial(day.day)" aria-label="Quitar medio día">
-                  <ion-icon name="trash-outline"></ion-icon>
-                </ion-button>
-              </div>
+            @if (administrator()) {
+              <ion-button expand="block" (click)="saveHours()" [disabled]="hoursSaving()">Guardar días libres</ion-button>
+            } @else {
+              <p class="hint">Esta cuenta puede ver las horas. Solo una cuenta administrador puede cambiarlas.</p>
             }
           </article>
         }
         </div>
+      } @else if (section() === 'pagos' && administrator()) {
+        <div class="deck">
+        <p class="hint">Esta cuenta recibe el anticipo o el total. Solo un administrador puede verla o cambiarla. La CLABE se guarda cifrada y las transacciones no guardan tarjetas.</p>
+        <article class="editor">
+          <h2>Cuenta de cobro</h2>
+          <ion-input label="Banco" labelPlacement="stacked" fill="outline" autocomplete="off" [value]="payoutBank()" (ionInput)="onPayout('bank', $event)"></ion-input>
+          <ion-input label="Titular" labelPlacement="stacked" fill="outline" autocomplete="off" [value]="payoutHolder()" (ionInput)="onPayout('holder', $event)"></ion-input>
+          <ion-input label="CLABE" labelPlacement="stacked" fill="outline" inputmode="numeric" autocomplete="off" maxlength="18" [value]="payoutClabe()" (ionInput)="onPayout('clabe', $event)"></ion-input>
+          @if (payoutMessage()) {
+            <p class="message">{{ payoutMessage() }}</p>
+          }
+          <ion-button expand="block" (click)="savePayout()" [disabled]="payoutSaving()">Guardar cuenta de cobro</ion-button>
+        </article>
+        <article class="editor">
+          <h2>Transacciones</h2>
+          @if (transactions().length === 0) {
+            <p class="hint">Aún no hay movimientos. Cuando un pago sea válido, aparecerá aquí sin datos de tarjeta.</p>
+          }
+          @for (movement of transactions(); track movement.id) {
+            <div class="card sheet">
+              <h2>{{ transactionStatus[movement.status] }}</h2>
+              <p>{{ formatPesos(movement.amountCents) }}</p>
+              @if (movement.providerReference) {
+                <p class="hint">Referencia {{ movement.providerReference }}</p>
+              }
+            </div>
+          }
+        </article>
+        </div>
       } @else {
         <div class="deck">
-        <p class="hint">Una cuenta administrador puede crear, editar y eliminar usuarios. Sin esa marca, la cuenta solo puede crearlos. El usuario admin no se puede eliminar.</p>
+        <p class="hint">Solo una cuenta administrador ve la marca Cuenta administrador y puede crear otras cuentas así. Sin esa marca, la cuenta crea usuarios normales y no puede editar ni eliminar usuarios, servicios, terapeutas ni horas. El usuario admin no se puede eliminar.</p>
         <article class="editor">
           <h2>Nueva cuenta</h2>
           <ion-input label="Usuario" labelPlacement="stacked" fill="outline" autocomplete="off" [value]="newUsername()" (ionInput)="onNewUser('username', $event)"></ion-input>
-          <ion-input label="Contraseña" labelPlacement="stacked" fill="outline" type="password" autocomplete="new-password" [value]="newPassword()" (ionInput)="onNewUser('password', $event)"></ion-input>
+          <ion-input
+            #newPasswordInput
+            label="Contraseña"
+            labelPlacement="stacked"
+            fill="outline"
+            [type]="newPasswordVisible() ? 'text' : 'password'"
+            autocomplete="new-password"
+            [value]="newPassword()"
+            (ionInput)="onNewUser('password', $event)"
+          >
+            <ion-button
+              fill="clear"
+              slot="end"
+              class="reveal"
+              [attr.aria-label]="newPasswordVisible() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+              (click)="showPassword(newPasswordInput, 'new', $event)"
+            >
+              <ion-icon slot="icon-only" [name]="newPasswordVisible() ? 'eye-off-outline' : 'eye-outline'"></ion-icon>
+            </ion-button>
+          </ion-input>
+          <ion-input
+            #confirmPasswordInput
+            label="Confirmar contraseña"
+            labelPlacement="stacked"
+            fill="outline"
+            [type]="confirmPasswordVisible() ? 'text' : 'password'"
+            autocomplete="new-password"
+            [value]="newPasswordConfirm()"
+            (ionInput)="onNewUser('confirm', $event)"
+          >
+            <ion-button
+              fill="clear"
+              slot="end"
+              class="reveal"
+              [attr.aria-label]="confirmPasswordVisible() ? 'Ocultar confirmación' : 'Mostrar confirmación'"
+              (click)="showPassword(confirmPasswordInput, 'confirm', $event)"
+            >
+              <ion-icon slot="icon-only" [name]="confirmPasswordVisible() ? 'eye-off-outline' : 'eye-outline'"></ion-icon>
+            </ion-button>
+          </ion-input>
+          @if (passwordMismatch()) {
+            <p class="message">Las contraseñas no coinciden.</p>
+          } @else if (newPassword() && newPassword().length < 8) {
+            <p class="message">La contraseña necesita al menos 8 caracteres.</p>
+          }
           @if (administrator()) {
             <ion-toggle [checked]="newAdministrator()" (ionChange)="onNewAdministrator($event)">Cuenta administrador</ion-toggle>
           }
           @if (userMessage()) {
             <p class="message">{{ userMessage() }}</p>
           }
-          <ion-button expand="block" (click)="createUser()">Crear usuario</ion-button>
+          <ion-button expand="block" (click)="createUser()" [disabled]="!passwordsMatch()">Crear usuario</ion-button>
         </article>
         @for (user of users(); track user.id) {
           <article class="card sheet" [class.editing]="user.editing">
@@ -298,7 +406,26 @@
             <div class="fold" [class.open]="user.editing">
               <div class="fold-body" [attr.inert]="user.editing ? null : ''">
                 <ion-input label="Usuario" labelPlacement="stacked" fill="outline" autocomplete="off" [readonly]="isProtected(user)" [value]="user.username" (ionInput)="onUser(user, 'username', $event)"></ion-input>
-                <ion-input label="Contraseña nueva" labelPlacement="stacked" fill="outline" type="password" autocomplete="new-password" [value]="user.password" (ionInput)="onUser(user, 'password', $event)"></ion-input>
+                <ion-input
+                  #draftPassword
+                  label="Contraseña nueva"
+                  labelPlacement="stacked"
+                  fill="outline"
+                  [type]="user.passwordVisible ? 'text' : 'password'"
+                  autocomplete="new-password"
+                  [value]="user.password"
+                  (ionInput)="onUser(user, 'password', $event)"
+                >
+                  <ion-button
+                    fill="clear"
+                    slot="end"
+                    class="reveal"
+                    [attr.aria-label]="user.passwordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                    (click)="showDraftPassword(user, draftPassword, $event)"
+                  >
+                    <ion-icon slot="icon-only" [name]="user.passwordVisible ? 'eye-off-outline' : 'eye-outline'"></ion-icon>
+                  </ion-button>
+                </ion-input>
                 <ion-button expand="block" (click)="saveUser(user)" [disabled]="user.saving">Guardar</ion-button>
               </div>
             </div>
