@@ -27,8 +27,6 @@ import {
   AdminTherapist,
   AdminUser,
   ManagedService,
-  PaymentTransaction,
-  PayoutAccount,
   SpecialDay,
   WorkingHours,
   WorkingHoursDraft,
@@ -75,16 +73,9 @@ type DeleteTarget =
   | { kind: 'user'; draft: UserDraft }
   | { kind: 'therapist'; draft: TherapistDraft };
 
-type Section = 'reservas' | 'servicios' | 'terapeutas' | 'horas' | 'usuarios' | 'pagos';
+type Section = 'reservas' | 'servicios' | 'terapeutas' | 'horas' | 'usuarios';
 
-const sectionOrder: Section[] = ['reservas', 'servicios', 'terapeutas', 'horas', 'usuarios', 'pagos'];
-
-const transactionStatus: Record<PaymentTransaction['status'], string> = {
-  pending: 'Pendiente',
-  paid: 'Pagada',
-  failed: 'Rechazada',
-  cancelled: 'Cancelada',
-};
+const sectionOrder: Section[] = ['reservas', 'servicios', 'terapeutas', 'horas', 'usuarios'];
 
 const weekdayKeys = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
 const monthNames = [
@@ -135,7 +126,6 @@ export class AdminPage {
   private readonly router = inject(Router);
 
   readonly formatPesos = formatPesos;
-  readonly transactionStatus = transactionStatus;
   readonly statusLabel = statusLabel;
   readonly calendarWeekdays = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   readonly authenticated = signal(false);
@@ -171,12 +161,6 @@ export class AdminPage {
   readonly newAdministrator = signal(false);
   readonly administrator = signal(false);
   readonly userMessage = signal<string | null>(null);
-  readonly payoutBank = signal('');
-  readonly payoutHolder = signal('');
-  readonly payoutClabe = signal('');
-  readonly payoutMessage = signal<string | null>(null);
-  readonly payoutSaving = signal(false);
-  readonly transactions = signal<PaymentTransaction[]>([]);
   readonly errorMessage = signal<string | null>(null);
   readonly loading = signal(false);
   readonly busyReservation = signal<string | null>(null);
@@ -251,11 +235,6 @@ export class AdminPage {
     this.newPasswordConfirm.set('');
     this.newPasswordVisible.set(false);
     this.confirmPasswordVisible.set(false);
-    this.payoutBank.set('');
-    this.payoutHolder.set('');
-    this.payoutClabe.set('');
-    this.payoutMessage.set(null);
-    this.transactions.set([]);
     this.reservations.set([]);
     this.drafts.set([]);
     this.users.set([]);
@@ -296,47 +275,6 @@ export class AdminPage {
 
   backHome(): void {
     void this.router.navigate(['/home']);
-  }
-
-  onPayout(field: 'bank' | 'holder' | 'clabe', event: { detail: { value?: string | number | null } }): void {
-    const value = String(event.detail.value ?? '');
-    if (field === 'bank') {
-      this.payoutBank.set(value);
-    } else if (field === 'holder') {
-      this.payoutHolder.set(value);
-    } else {
-      this.payoutClabe.set(value.replace(/\D/g, '').slice(0, 18));
-    }
-    this.payoutMessage.set(null);
-  }
-
-  savePayout(): void {
-    if (!this.administrator() || this.payoutSaving()) {
-      return;
-    }
-    const account: PayoutAccount = {
-      bankName: this.payoutBank().trim(),
-      holderName: this.payoutHolder().trim(),
-      clabe: this.payoutClabe().replace(/\D/g, ''),
-    };
-    this.payoutSaving.set(true);
-    this.payoutMessage.set(null);
-    this.api.savePayoutAccount(account).subscribe({
-      next: (saved) => {
-        this.payoutBank.set(saved.bankName);
-        this.payoutHolder.set(saved.holderName);
-        this.payoutClabe.set(saved.clabe);
-        this.payoutSaving.set(false);
-        this.payoutMessage.set('Cuenta de cobro guardada.');
-      },
-      error: (error: HttpErrorResponse) => {
-        this.payoutSaving.set(false);
-        if (this.expired(error)) {
-          return;
-        }
-        this.payoutMessage.set(this.readError(error, 'No pudimos guardar la cuenta de cobro.'));
-      },
-    });
   }
 
   onSection(event: { detail: { value?: string | number } }): void {
@@ -922,9 +860,6 @@ export class AdminPage {
         this.therapists.set(therapists.map((therapist) => this.toTherapist(therapist)));
         this.hours.set(hours);
         this.loading.set(false);
-        if (profile.administrator) {
-          this.loadPayments();
-        }
       },
       error: (error: HttpErrorResponse) => {
         this.loading.set(false);
@@ -1057,28 +992,8 @@ export class AdminPage {
     };
   }
 
-  private loadPayments(): void {
-    forkJoin({
-      account: this.api.payoutAccount(),
-      transactions: this.api.paymentTransactions(),
-    }).subscribe({
-      next: ({ account, transactions }) => {
-        this.payoutBank.set(account.bankName);
-        this.payoutHolder.set(account.holderName);
-        this.payoutClabe.set(account.clabe);
-        this.transactions.set(transactions);
-      },
-      error: (error: HttpErrorResponse) => {
-        if (this.expired(error)) {
-          return;
-        }
-        this.payoutMessage.set(this.readError(error, 'No pudimos leer la cuenta de cobro.'));
-      },
-    });
-  }
-
   private visibleSections(): Section[] {
-    return this.administrator() ? sectionOrder : sectionOrder.filter((item) => item !== 'pagos');
+    return sectionOrder;
   }
 
   private showSection(value: Section): void {

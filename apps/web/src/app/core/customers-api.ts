@@ -16,7 +16,7 @@ export interface GuestProfile {
 export class CustomersApi {
   private readonly http = inject(HttpClient);
 
-  register(body: { givenName: string; familyName: string; phone: string; email: string }): Observable<GuestProfile> {
+  register(body: { givenName: string; familyName: string; email: string }): Observable<GuestProfile> {
     return this.http.post<GuestProfile>(`${environment.apiUrl}/customers`, body);
   }
 }

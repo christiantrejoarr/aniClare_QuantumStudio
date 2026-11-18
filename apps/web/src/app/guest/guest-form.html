@@ -1,17 +1,12 @@
 <div class="guest-modal" role="dialog" aria-modal="true" aria-labelledby="guest-title">
-  <form (submit)="$event.preventDefault(); submit()">
+  <form autocomplete="off" (submit)="$event.preventDefault(); submit()">
     <h2 id="guest-title">¿A quién atenderemos?*</h2>
     <label for="given-name">Nombre*</label>
-    <input id="given-name" name="givenName" autocomplete="given-name" [value]="givenName()" (input)="onField('givenName', $event)" />
+    <input id="given-name" name="ac-given" autocomplete="off" [readOnly]="fresh()" [value]="givenName()" (focus)="fresh.set(false)" (input)="onField('givenName', $event)" />
     <label for="family-name">Apellidos*</label>
-    <input id="family-name" name="familyName" autocomplete="family-name" [value]="familyName()" (input)="onField('familyName', $event)" />
-    <label for="phone">Número de teléfono*</label>
-    <div class="phone-row">
-      <span>🇲🇽 +52</span>
-      <input id="phone" name="phone" inputmode="numeric" autocomplete="tel-national" [value]="phone()" (input)="onPhone($event)" />
-    </div>
+    <input id="family-name" name="ac-family" autocomplete="off" [readOnly]="fresh()" [value]="familyName()" (focus)="fresh.set(false)" (input)="onField('familyName', $event)" />
     <label for="email">Correo electrónico*</label>
-    <input id="email" name="email" type="email" autocomplete="email" [value]="email()" (input)="onField('email', $event)" />
+    <input id="email" name="ac-email" type="email" autocomplete="off" [readOnly]="fresh()" [value]="email()" (focus)="fresh.set(false)" (input)="onField('email', $event)" />
     @if (errorMessage()) {
       <p class="error">{{ errorMessage() }}</p>
     }

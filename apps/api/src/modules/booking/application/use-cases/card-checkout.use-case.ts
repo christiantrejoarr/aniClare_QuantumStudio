@@ -1,7 +1,10 @@
+import { CommunicationsFacade } from '../../../communications/public';
 import { CustomersFacade, PaymentNotices } from '../../../customers/public';
+import { SchedulingFacade } from '../../../scheduling/public';
 import { DomainError } from '../../domain/errors/domain-error';
 import { PaymentsError, PaymentsFacade } from '../../../payments/public';
 import { ReservationView } from '../reservation-view';
+import { CancelReservationUseCase } from './cancel-reservation.use-case';
 import { ConfirmReservationDepositUseCase } from './confirm-reservation-deposit.use-case';
 import { GetReservationUseCase } from './get-reservation.use-case';
 
@@ -17,18 +20,30 @@ export class CardCheckoutUseCase {
     private readonly customers: CustomersFacade,
     private readonly reservations: GetReservationUseCase,
     private readonly confirmDeposit: ConfirmReservationDepositUseCase,
+    private readonly cancelReservation: CancelReservationUseCase,
+    private readonly scheduling: SchedulingFacade,
+    private readonly communications: CommunicationsFacade,
   ) {}
 
   async open(input: { reservationId: string; guestId: string }) {
     const reservation = await this.readyReservation(input.reservationId, input.guestId);
+    if (reservation.depositAmountCents < 1000) {
+      await this.releaseUnpaid(reservation.reservationId);
+      throw new PaymentsError('PAYMENT_GATEWAY_UNAVAILABLE', 'Stripe cobra a partir de $10 MXN.');
+    }
     const guest = await this.customers.require(input.guestId);
-    return this.payments.beginCardCheckout({
-      reservationId: reservation.reservationId,
-      guestId: guest.id,
-      amountCents: reservation.depositAmountCents,
-      description: reservation.serviceName || 'Cita AniClare',
-      email: guest.email,
-    });
+    try {
+      return await this.payments.beginCardCheckout({
+        reservationId: reservation.reservationId,
+        guestId: guest.id,
+        amountCents: reservation.depositAmountCents,
+        description: reservation.serviceName || 'Cita AniClare',
+        email: guest.email,
+      });
+    } catch (error) {
+      await this.releaseUnpaid(reservation.reservationId);
+      throw error;
+    }
   }
 
   async confirm(input: { reservationId: string; sessionId: string }): Promise<CardCheckoutResult> {
@@ -46,13 +61,16 @@ export class CardCheckoutUseCase {
       reservationId: input.reservationId,
       paymentId: collected.transactionId,
     });
-    const notices = await this.customers.notifyPaid({
-      guestId: collected.guestId,
+    const guest = await this.customers.require(collected.guestId);
+    const notices = await this.communications.deliverReceipt({
       reservationId: input.reservationId,
-      paymentId: collected.transactionId,
+      toEmail: guest.email,
+      toPhone: guest.phoneE164,
       serviceName: reservation.serviceName,
+      therapistName: await this.therapistName(reservation.therapistId),
       startsAt: reservation.startsAt,
       amountCents: reservation.depositAmountCents,
+      paymentReference: reservation.paymentReference,
     });
     return { paid: true, reservation, notices };
   }
@@ -74,6 +92,21 @@ export class CardCheckoutUseCase {
       throw new PaymentsError('PAYMENT_NOT_COLLECTED', 'Esta cita no tiene un cobro pendiente.');
     }
     return reservation;
+  }
+
+  private async therapistName(therapistId: string): Promise<string | null> {
+    const therapists = await this.scheduling.list();
+    return therapists.find((therapist) => therapist.id === therapistId)?.name ?? null;
+  }
+
+  private async releaseUnpaid(reservationId: string): Promise<void> {
+    try {
+      await this.cancelReservation.execute({ reservationId });
+    } catch (error) {
+      if (!(error instanceof DomainError) || error.code !== 'RESERVATION_NOT_CANCELLABLE') {
+        throw error;
+      }
+    }
   }
 
   private async settle(reservationId: string): Promise<ReservationView> {

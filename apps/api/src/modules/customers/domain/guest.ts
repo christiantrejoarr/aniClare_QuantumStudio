@@ -33,6 +33,9 @@ function cleanName(value: string | undefined, label: string): string {
 
 function mexicanPhone(value: string | undefined): string {
   const digits = (value ?? '').replace(/\D/g, '');
+  if (!digits) {
+    return '';
+  }
   const national = digits.startsWith('52') && digits.length === 12 ? digits.slice(2) : digits;
   if (!/^[1-9]\d{9}$/.test(national)) {
     throw new CustomersError('INVALID_GUEST', 'El teléfono necesita 10 dígitos de México.');

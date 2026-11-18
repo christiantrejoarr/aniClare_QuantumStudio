@@ -42,7 +42,7 @@ export class StripeCheckout {
     email: string;
   }): Promise<{ id: string; clientSecret: string }> {
     const body = new URLSearchParams();
-    body.set('ui_mode', 'embedded');
+    body.set('ui_mode', 'embedded_page');
     body.set('mode', 'payment');
     body.set('redirect_on_completion', 'never');
     body.set('locale', 'es');
@@ -51,8 +51,11 @@ export class StripeCheckout {
     body.set('line_items[0][price_data][currency]', 'mxn');
     body.set('line_items[0][price_data][unit_amount]', String(input.amountCents));
     body.set('line_items[0][price_data][product_data][name]', input.description.slice(0, 120));
-    body.set('payment_method_types[0]', 'card');
-    body.set('payment_method_types[1]', 'oxxo');
+    body.set('branding_settings[display_name]', 'AniClare');
+    body.set('branding_settings[background_color]', '#FBEFF4');
+    body.set('branding_settings[button_color]', '#2F4E6B');
+    body.set('branding_settings[border_style]', 'rounded');
+    body.set('branding_settings[font_family]', 'inter');
     body.set('metadata[reservation_id]', input.reservationId);
     body.set('metadata[guest_id]', input.guestId);
     body.set('metadata[transaction_id]', input.transactionId);
@@ -103,6 +106,10 @@ export class StripeCheckout {
     }
     const payload = (await response.json()) as StripeSessionResponse;
     if (!response.ok) {
+      const detail = payload.error?.message ?? '';
+      if (/at least \$10\.00 mxn/i.test(detail)) {
+        throw new PaymentsError('PAYMENT_GATEWAY_UNAVAILABLE', 'Stripe cobra a partir de $10 MXN.');
+      }
       throw new PaymentsError('PAYMENT_GATEWAY_UNAVAILABLE', 'Stripe no pudo abrir el cobro.');
     }
     return payload;

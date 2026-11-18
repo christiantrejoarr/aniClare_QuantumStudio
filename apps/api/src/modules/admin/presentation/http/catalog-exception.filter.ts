@@ -3,6 +3,7 @@ import { Response } from 'express';
 import { DomainError as BookingDomainError } from '../../../booking/domain/errors/domain-error';
 import { DomainError as CatalogDomainError } from '../../../catalog/domain/errors/domain-error';
 import { IdentityError } from '../../../identity/public';
+import { CommunicationsError } from '../../../communications/public';
 import { PaymentsError } from '../../../payments/public';
 import { SchedulingError } from '../../../scheduling/public';
 
@@ -30,12 +31,13 @@ const HTTP_STATUS: Record<string, number> = {
   INVALID_CLABE: HttpStatus.UNPROCESSABLE_ENTITY,
   PAYMENT_SEAL_UNAVAILABLE: HttpStatus.SERVICE_UNAVAILABLE,
   PAYMENT_SEAL_INVALID: HttpStatus.SERVICE_UNAVAILABLE,
+  INVALID_SENDER: HttpStatus.UNPROCESSABLE_ENTITY,
 };
 
-@Catch(CatalogDomainError, BookingDomainError, IdentityError, SchedulingError, PaymentsError)
+@Catch(CatalogDomainError, BookingDomainError, IdentityError, SchedulingError, PaymentsError, CommunicationsError)
 export class CatalogExceptionFilter implements ExceptionFilter {
   catch(
-    exception: CatalogDomainError | BookingDomainError | IdentityError | SchedulingError | PaymentsError,
+    exception: CatalogDomainError | BookingDomainError | IdentityError | SchedulingError | PaymentsError | CommunicationsError,
     host: ArgumentsHost,
   ): void {
     const response = host.switchToHttp().getResponse<Response>();

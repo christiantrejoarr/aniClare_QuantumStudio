@@ -38,6 +38,10 @@ export class BookingApi {
     return this.http.post<ReservationView>(`${environment.apiUrl}/reservations`, body);
   }
 
+  cancel(reservationId: string): Observable<ReservationView> {
+    return this.http.post<ReservationView>(`${environment.apiUrl}/reservations/${reservationId}/cancellations`, {});
+  }
+
   history(customerId: string): Observable<ReservationView[]> {
     return this.http.get<ReservationView[]>(`${environment.apiUrl}/customers/${customerId}/reservations`);
   }

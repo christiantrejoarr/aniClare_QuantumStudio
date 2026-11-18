@@ -16,13 +16,13 @@ export class GuestForm {
   readonly dismissed = output<void>();
   readonly givenName = signal('');
   readonly familyName = signal('');
-  readonly phone = signal('');
   readonly email = signal('');
+  readonly fresh = signal(true);
   readonly submitting = signal(false);
   readonly errorMessage = signal<string | null>(null);
 
   ready(): boolean {
-    return this.givenName().trim().length >= 2 && this.familyName().trim().length >= 2 && this.phone().length === 10 && this.email().includes('@');
+    return this.givenName().trim().length >= 2 && this.familyName().trim().length >= 2 && this.email().includes('@');
   }
 
   onField(field: 'givenName' | 'familyName' | 'email', event: Event): void {
@@ -36,10 +36,6 @@ export class GuestForm {
     }
   }
 
-  onPhone(event: Event): void {
-    this.phone.set((event.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 10));
-  }
-
   async submit(): Promise<void> {
     if (!this.ready() || this.submitting()) {
       return;
@@ -51,7 +47,6 @@ export class GuestForm {
         this.customers.register({
           givenName: this.givenName().trim(),
           familyName: this.familyName().trim(),
-          phone: this.phone(),
           email: this.email().trim(),
         }),
       );

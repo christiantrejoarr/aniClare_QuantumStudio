@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CatalogModule } from '../catalog/catalog.module';
+import { CommunicationsFacade } from '../communications/public';
+import { CommunicationsModule } from '../communications/communications.module';
 import { CustomersFacade } from '../customers/public';
 import { CustomersModule } from '../customers/customers.module';
 import { PaymentsFacade } from '../payments/public';
@@ -44,7 +46,7 @@ import { CheckoutController } from './presentation/http/checkout.controller';
 import { BookingFacade } from './public/booking-facade';
 
 @Module({
-  imports: [CatalogModule, SchedulingModule, PaymentsModule, CustomersModule, TypeOrmModule.forFeature([ReservationOrmEntity, WaitlistOrmEntity])],
+  imports: [CatalogModule, SchedulingModule, PaymentsModule, CustomersModule, CommunicationsModule, TypeOrmModule.forFeature([ReservationOrmEntity, WaitlistOrmEntity])],
   controllers: [BookingController, CheckoutController],
   providers: [
     BookingSchemaInitializer,
@@ -55,8 +57,11 @@ import { BookingFacade } from './public/booking-facade';
         customers: CustomersFacade,
         reservations: GetReservationUseCase,
         confirmDeposit: ConfirmReservationDepositUseCase,
-      ) => new CardCheckoutUseCase(payments, customers, reservations, confirmDeposit),
-      inject: [PaymentsFacade, CustomersFacade, GetReservationUseCase, ConfirmReservationDepositUseCase],
+        cancelReservation: CancelReservationUseCase,
+        scheduling: SchedulingFacade,
+        communications: CommunicationsFacade,
+      ) => new CardCheckoutUseCase(payments, customers, reservations, confirmDeposit, cancelReservation, scheduling, communications),
+      inject: [PaymentsFacade, CustomersFacade, GetReservationUseCase, ConfirmReservationDepositUseCase, CancelReservationUseCase, SchedulingFacade, CommunicationsFacade],
     },
     {
       provide: PAYMENT_LEDGER,

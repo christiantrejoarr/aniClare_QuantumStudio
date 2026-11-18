@@ -1,5 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter } from 'rxjs';
 import { IonButton, IonContent, IonHeader, IonToolbar } from '@ionic/angular';
 
 import { CatalogApi } from '../core/catalog-api';
@@ -18,6 +19,7 @@ export class HomePage {
   private readonly router = inject(Router);
   private readonly catalog = inject(CatalogApi);
   readonly guestOpen = signal(false);
+  readonly formToken = signal(0);
   readonly services = signal<SpaService[]>([]);
   readonly catalogReady = signal(false);
   readonly loadError = signal<string | null>(null);
@@ -27,9 +29,16 @@ export class HomePage {
     inject(LiveUpdates)
       .changes(['catalog'])
       .subscribe(() => this.loadCatalog());
+    this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe((event) => {
+      const url = (event as NavigationEnd).urlAfterRedirects;
+      if (url === '/home' || url.startsWith('/home?')) {
+        this.guestOpen.set(false);
+      }
+    });
   }
 
   ionViewWillEnter(): void {
+    this.guestOpen.set(false);
     this.loadCatalog();
   }
 
@@ -38,6 +47,7 @@ export class HomePage {
       void this.router.navigate(['/reservar']);
       return;
     }
+    this.formToken.update((token) => token + 1);
     this.guestOpen.set(true);
   }
 

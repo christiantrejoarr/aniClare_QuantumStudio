@@ -67,26 +67,6 @@ input:focus {
   border-bottom-color: #c6a36a;
 }
 
-.phone-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border-bottom: 1px solid #e7a5c0;
-  color: var(--aniclare-navy, #2f4e6b);
-}
-
-.phone-row:focus-within {
-  border-bottom-color: #c6a36a;
-}
-
-.phone-row span {
-  flex: 0 0 auto;
-}
-
-.phone-row input {
-  border-bottom: 0;
-}
-
 .continue {
   width: 100%;
   margin-top: 16px;

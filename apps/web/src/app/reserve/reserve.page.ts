@@ -1,8 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, HostListener, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { NavigationEnd, Router } from '@angular/router';
+import { filter, firstValueFrom } from 'rxjs';
 import {
   IonButton,
   IonContent,
@@ -20,11 +20,12 @@ import {
 import { BookingApi, OpenDay, ReservationView } from '../core/booking-api';
 import { CatalogApi } from '../core/catalog-api';
 import { formatPesos, SpaService, SpaTherapist } from '../core/catalog';
-import { savedGuest } from '../core/guest-id';
+import { forgetGuest, savedGuest } from '../core/guest-id';
 import { GuestForm } from '../guest/guest-form';
 import { LiveUpdates } from '../core/live-updates';
-import { PaymentInstructions, PaymentsApi } from '../core/payments-api';
+import { PaymentsApi } from '../core/payments-api';
 import { TherapistApi } from '../core/therapist-api';
+import { handReceipt, ReceiptCard, receiptCaption, renderReceipt, ShareChannel } from './receipt-share';
 
 @Component({
   selector: 'app-reserve',
@@ -53,6 +54,8 @@ export class ReservePage {
   private readonly payments = inject(PaymentsApi);
   private readonly router = inject(Router);
   private stripeCheckout: StripeEmbedded | null = null;
+  private holdingId: string | null = null;
+  private holdGeneration = 0;
   readonly services = signal<SpaService[]>([]);
   readonly therapists = signal<SpaTherapist[]>([]);
   readonly formatPesos = formatPesos;
@@ -64,18 +67,22 @@ export class ReservePage {
   readonly openDays = signal<OpenDay[]>([]);
   readonly calendarStamp = signal(0);
   readonly isDateEnabled = (iso: string): boolean => this.hoursFor(iso.slice(0, 10)).length > 0;
-  readonly instructions = signal<PaymentInstructions | null>(null);
   readonly cardPayments = signal(false);
   readonly coverage = signal<'deposit' | 'full' | ''>('');
-  readonly paymentMethod = signal<'transfer' | 'card' | ''>('');
-  readonly copyMessage = signal<string | null>(null);
   readonly admitted = signal(savedGuest() !== null);
   readonly payOpen = signal(false);
+  readonly payLoading = signal(false);
   readonly paid = signal(false);
   readonly payNotice = signal<string | null>(null);
   readonly submitting = signal(false);
   readonly errorMessage = signal<string | null>(null);
+  readonly checkoutFailed = signal<string | null>(null);
   readonly confirmation = signal<ReservationView | null>(null);
+  readonly shareOpen = signal(false);
+  readonly sharePreview = signal<string | null>(null);
+  readonly shareNote = signal<string | null>(null);
+  readonly shareBusy = signal(false);
+  private shareFile: File | null = null;
   private hoursRequest = 0;
   private styledDatetime: HTMLElement | null = null;
 
@@ -83,6 +90,12 @@ export class ReservePage {
     inject(LiveUpdates)
       .changes(['catalog', 'therapists', 'hours', 'reservations'])
       .subscribe(() => this.reloadChoices());
+    this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe((event) => {
+      const url = (event as NavigationEnd).urlAfterRedirects;
+      if (url === '/reservar' || url.startsWith('/reservar?')) {
+        this.startVisit();
+      }
+    });
   }
 
   ngAfterViewChecked(): void {
@@ -124,12 +137,8 @@ export class ReservePage {
   }
 
   ionViewWillEnter(): void {
-    this.admitted.set(savedGuest() !== null);
+    this.startVisit();
     this.reloadChoices();
-    this.payments.instructions().subscribe({
-      next: (instructions) => this.instructions.set(instructions),
-      error: () => this.instructions.set({ available: false, bankName: '', holderName: '', clabe: '' }),
-    });
     this.payments.checkoutConfig().subscribe({
       next: (config) => this.cardPayments.set(config.card),
       error: () => this.cardPayments.set(false),
@@ -137,8 +146,7 @@ export class ReservePage {
   }
 
   ionViewWillLeave(): void {
-    this.stripeCheckout?.destroy();
-    this.stripeCheckout = null;
+    void this.releaseHold();
   }
 
   selectedService(): SpaService | null {
@@ -162,10 +170,7 @@ export class ReservePage {
     if (!coverageReady) {
       return false;
     }
-    if (this.paymentMethod() === 'card') {
-      return true;
-    }
-    return this.paymentMethod() === 'transfer' && this.instructions()?.available === true;
+    return true;
   }
 
   private reloadChoices(): void {
@@ -195,24 +200,12 @@ export class ReservePage {
     if (typeof event.detail.value === 'string') {
       this.serviceId.set(event.detail.value);
       this.coverage.set('');
-      this.paymentMethod.set('');
-      this.copyMessage.set(null);
       this.refreshHours();
     }
   }
 
   chooseCoverage(coverage: 'deposit' | 'full'): void {
     this.coverage.set(coverage);
-    this.errorMessage.set(null);
-  }
-
-  chooseTransfer(): void {
-    this.paymentMethod.set('transfer');
-    this.errorMessage.set(null);
-  }
-
-  chooseCard(): void {
-    this.paymentMethod.set('card');
     this.errorMessage.set(null);
   }
 
@@ -225,18 +218,14 @@ export class ReservePage {
   }
 
   closePay(): void {
+    if (this.holdingId && !this.paid()) {
+      void this.releaseHold();
+      return;
+    }
+    this.payLoading.set(false);
     this.payOpen.set(false);
     this.stripeCheckout?.destroy();
     this.stripeCheckout = null;
-  }
-
-  async copyClabe(): Promise<void> {
-    const clabe = this.instructions()?.clabe;
-    if (!clabe) {
-      return;
-    }
-    await navigator.clipboard.writeText(clabe);
-    this.copyMessage.set('CLABE copiada.');
   }
 
   onTherapist(event: CustomEvent<{ value?: string }>): void {
@@ -248,6 +237,27 @@ export class ReservePage {
 
   therapistName(id: string): string {
     return this.therapists().find((therapist) => therapist.id === id)?.name ?? 'Terapeuta';
+  }
+
+  private receiptCard(reservation: ReservationView): ReceiptCard {
+    const stamp = mexicoStamp(reservation.startsAt);
+    return {
+      title: `FELICIDADES TU CITA FUE APARTADA EL DÍA ${stamp.day} A LAS ${stamp.time}`,
+      serviceName: reservation.serviceName || 'Cita',
+      therapistName: this.therapistName(reservation.therapistId),
+      whenLabel: stamp.whenLabel,
+      amount: formatPesos(reservation.depositAmountCents),
+      folio: reservation.paymentReference || reservation.reservationId,
+    };
+  }
+
+  private replaceShareFile(file: File | null): void {
+    const current = this.sharePreview();
+    if (current) {
+      URL.revokeObjectURL(current);
+    }
+    this.shareFile = file;
+    this.sharePreview.set(file ? URL.createObjectURL(file) : null);
   }
 
   hourValues(): string {
@@ -284,21 +294,37 @@ export class ReservePage {
       return;
     }
     if (!this.canSubmit()) {
-      this.errorMessage.set(this.needsPayment() ? 'Elige cuánto pagar y la forma de pago.' : 'Elige servicio, terapeuta y horario.');
+      this.errorMessage.set(this.needsPayment() ? 'Elige si pagas el anticipo o el total.' : 'Elige servicio, terapeuta y horario.');
       return;
     }
     this.submitting.set(true);
     this.errorMessage.set(null);
+    this.checkoutFailed.set(null);
     this.paid.set(false);
     this.payNotice.set(null);
     void this.book(guest.id);
   }
 
+  private dueCents(): number {
+    const service = this.selectedService();
+    if (!service) {
+      return 0;
+    }
+    if (this.coverage() === 'full') {
+      return service.priceCents;
+    }
+    return service.depositCents > 0 ? service.depositCents : service.priceCents;
+  }
+
   private async book(customerId: string): Promise<void> {
+    let created: ReservationView | null = null;
     try {
-      if (this.paymentMethod() === 'card' && !this.cardPayments()) {
-        this.payOpen.set(true);
-        this.payNotice.set('Tarjeta, Apple Pay y OXXO se cobran con Stripe. Falta configurar las llaves del cobro.');
+      if (this.needsPayment() && !this.cardPayments()) {
+        this.errorMessage.set('Falta conectar la cuenta de Stripe para cobrar el anticipo o el total.');
+        return;
+      }
+      if (this.needsPayment() && this.dueCents() < 1000) {
+        this.errorMessage.set('Stripe cobra a partir de $10 MXN. Elige un anticipo o un total de al menos $10.');
         return;
       }
       const reservation = await firstValueFrom(
@@ -308,54 +334,211 @@ export class ReservePage {
           therapistId: this.therapistId(),
           startsAt: new Date(this.startsAt()).toISOString(),
           coverage: this.needsPayment() ? (this.coverage() === 'full' ? 'full' : 'deposit') : 'deposit',
-          settlement: this.paymentMethod() === 'card' ? 'card' : 'transfer',
+          settlement: this.needsPayment() ? 'card' : 'transfer',
         }),
       );
-      this.confirmation.set(reservation);
+      created = reservation;
       this.refreshHours();
-      if (this.paymentMethod() === 'card' && reservation.depositAmountCents > 0) {
-        this.payOpen.set(true);
-        const session = await firstValueFrom(
-          this.payments.checkout({ reservationId: reservation.reservationId, guestId: customerId }),
-        );
-        await this.mountStripe(session.publishableKey, session.clientSecret, reservation.reservationId, session.sessionId);
+      if (reservation.depositAmountCents <= 0) {
+        this.confirmation.set(reservation);
+        return;
       }
+      const generation = ++this.holdGeneration;
+      this.holdingId = reservation.reservationId;
+      this.payLoading.set(true);
+      this.payOpen.set(true);
+      const session = await firstValueFrom(
+        this.payments.checkout({ reservationId: reservation.reservationId, guestId: customerId }),
+      );
+      if (generation !== this.holdGeneration) {
+        return;
+      }
+      await this.mountStripe(session.publishableKey, session.clientSecret, reservation, session.sessionId);
     } catch (error) {
+      this.payLoading.set(false);
+      if (created && !this.paid()) {
+        this.holdingId = created.reservationId;
+        await this.releaseHold();
+      }
       const message = error instanceof HttpErrorResponse ? error.error?.message : null;
-      this.errorMessage.set(typeof message === 'string' ? message : 'No pudimos completar la reserva.');
-      this.payNotice.set(typeof message === 'string' ? message : null);
+      this.checkoutFailed.set(this.unpaidMessage(typeof message === 'string' ? message : null));
     } finally {
       this.submitting.set(false);
     }
   }
 
-  private async mountStripe(publishableKey: string, clientSecret: string, reservationId: string, sessionId: string): Promise<void> {
+  scheduleAnother(): void {
+    if (this.holdingId && !this.paid()) {
+      void this.releaseHold();
+    }
+    forgetGuest();
+    this.startVisit();
+    void this.router.navigate(['/home']);
+  }
+
+  async openShare(): Promise<void> {
+    const reservation = this.confirmation();
+    if (!reservation || this.shareBusy()) {
+      return;
+    }
+    this.shareBusy.set(true);
+    this.shareNote.set(null);
+    try {
+      const card = this.receiptCard(reservation);
+      const file = await renderReceipt(card);
+      this.replaceShareFile(file);
+      this.shareOpen.set(true);
+    } catch {
+      this.shareNote.set('No se pudo preparar la imagen del comprobante.');
+      this.shareOpen.set(true);
+    } finally {
+      this.shareBusy.set(false);
+    }
+  }
+
+  closeShare(): void {
+    this.shareOpen.set(false);
+    this.shareNote.set(null);
+  }
+
+  async shareReceipt(channel: ShareChannel | 'download'): Promise<void> {
+    const reservation = this.confirmation();
+    if (!reservation || this.shareBusy()) {
+      return;
+    }
+    this.shareBusy.set(true);
+    try {
+      const card = this.receiptCard(reservation);
+      const file = this.shareFile ?? (await renderReceipt(card));
+      this.shareFile = file;
+      const note = await handReceipt(channel, file, receiptCaption(card));
+      this.shareNote.set(note || null);
+    } catch {
+      this.shareNote.set('No se pudo compartir el comprobante.');
+    } finally {
+      this.shareBusy.set(false);
+    }
+  }
+
+  private startVisit(): void {
+    this.closeShare();
+    this.replaceShareFile(null);
+    this.confirmation.set(null);
+    this.paid.set(false);
+    this.checkoutFailed.set(null);
+    this.payNotice.set(null);
+    this.payLoading.set(false);
+    this.payOpen.set(false);
+    this.stripeCheckout?.destroy();
+    this.stripeCheckout = null;
+    this.admitted.set(savedGuest() !== null);
+  }
+
+  private unpaidMessage(message: string | null): string {
+    const detail = message ?? 'No pudimos completar el pago.';
+    return `${detail} La cita no quedó registrada.`;
+  }
+
+  private async failCheckout(message: string): Promise<void> {
+    if (this.holdingId && !this.paid()) {
+      await this.releaseHold();
+    }
+    this.confirmation.set(null);
+    this.paid.set(false);
+    this.checkoutFailed.set(message);
+  }
+
+  private async releaseHold(): Promise<void> {
+    const id = this.holdingId;
+    this.holdingId = null;
+    this.holdGeneration += 1;
+    this.payLoading.set(false);
+    this.payOpen.set(false);
+    this.stripeCheckout?.destroy();
+    this.stripeCheckout = null;
+    if (!id || this.paid()) {
+      return;
+    }
+    try {
+      await firstValueFrom(this.api.cancel(id));
+    } catch {
+      // The server already releases the slot when Stripe rejects the charge.
+    }
+    this.refreshHours();
+  }
+
+  private async mountStripe(
+    publishableKey: string,
+    clientSecret: string,
+    reservation: ReservationView,
+    sessionId: string,
+  ): Promise<void> {
+    const generation = this.holdGeneration;
     await new Promise((resolve) => setTimeout(resolve, 0));
+    if (generation !== this.holdGeneration) {
+      return;
+    }
     const stripe = await loadStripe(publishableKey);
+    if (generation !== this.holdGeneration) {
+      return;
+    }
     this.stripeCheckout?.destroy();
     this.stripeCheckout = await stripe.initEmbeddedCheckout({
       clientSecret,
       onComplete: () => {
-        this.payments.confirmCheckout({ reservationId, sessionId }).subscribe({
+        this.payments.confirmCheckout({ reservationId: reservation.reservationId, sessionId }).subscribe({
           next: (result) => {
-            this.paid.set(result.paid);
-            this.payNotice.set(
-              result.paid
-                ? noticeText(result.notices)
-                : 'El pago sigue pendiente. Si elegiste OXXO, la cita se confirma cuando se cobre el voucher.',
-            );
-            if (result.paid) {
-              this.confirmation.update((current) => (current ? { ...current, status: 'confirmed', depositStatus: 'paid' } : current));
+            if (!result.paid) {
+              void this.failCheckout('El pago no se completó. La cita no quedó registrada.');
+              return;
             }
+            this.holdingId = null;
+            this.paid.set(true);
+            this.checkoutFailed.set(null);
+            this.payNotice.set(noticeText(result.notices));
+            this.confirmation.set({ ...reservation, status: 'confirmed', depositStatus: 'paid' });
+            this.closePay();
           },
           error: (error: HttpErrorResponse) => {
             const message = error.error?.message;
-            this.payNotice.set(typeof message === 'string' ? message : 'No pudimos confirmar el pago.');
+            void this.failCheckout(this.unpaidMessage(typeof message === 'string' ? message : null));
           },
         });
       },
     });
     this.stripeCheckout.mount('#stripe-checkout');
+    this.watchStripeFrame(generation);
+  }
+
+  private watchStripeFrame(generation: number): void {
+    const finish = () => {
+      if (generation === this.holdGeneration) {
+        this.payLoading.set(false);
+      }
+    };
+    const host = document.getElementById('stripe-checkout');
+    const bind = (frame: HTMLIFrameElement) => frame.addEventListener('load', finish, { once: true });
+    const existing = host?.querySelector('iframe');
+    if (existing instanceof HTMLIFrameElement) {
+      bind(existing);
+      return;
+    }
+    if (!host) {
+      finish();
+      return;
+    }
+    const observer = new MutationObserver(() => {
+      const created = host.querySelector('iframe');
+      if (created instanceof HTMLIFrameElement) {
+        observer.disconnect();
+        bind(created);
+      }
+    });
+    observer.observe(host, { childList: true, subtree: true });
+    window.setTimeout(() => {
+      observer.disconnect();
+      finish();
+    }, 12000);
   }
 
   private timeButton(label: string, className: string, onClick: () => void): HTMLButtonElement {
@@ -486,6 +669,31 @@ export class ReservePage {
   }
 }
 
+function mexicoStamp(iso: string): { day: string; time: string; whenLabel: string } {
+  const date = new Date(iso);
+  const parts = new Intl.DateTimeFormat('es-MX', {
+    timeZone: 'America/Mexico_City',
+    weekday: 'short',
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const read = (type: Intl.DateTimeFormatPartTypes): string => parts.find((part) => part.type === type)?.value ?? '';
+  const weekday = read('weekday').replace('.', '');
+  const month = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', month: 'short' })
+    .format(date)
+    .replace('.', '');
+  const clock = `${read('hour')}:${read('minute')}`;
+  return {
+    day: `${read('day')}/${read('month')}/${read('year')}`,
+    time: clock,
+    whenLabel: `${weekday} ${Number(read('day'))} ${month}, ${clock}`,
+  };
+}
+
 interface StripeEmbedded {
   mount: (selector: string) => void;
   destroy: () => void;
@@ -521,16 +729,13 @@ function loadStripe(publishableKey: string): Promise<StripeFactory> {
 }
 
 function noticeText(notices: { email: string; whatsapp: string } | null): string {
-  if (notices?.email === 'sent' && notices.whatsapp === 'sent') {
-    return 'Pago realizado. Te enviamos la confirmación por correo y WhatsApp.';
-  }
   if (notices?.email === 'sent') {
-    return 'Pago realizado. Te enviamos la confirmación por correo. WhatsApp no quedó enviado.';
+    return 'Pago realizado. Te enviamos la confirmación por correo.';
   }
-  if (notices?.whatsapp === 'sent') {
-    return 'Pago realizado. Te enviamos la confirmación por WhatsApp. El correo no quedó enviado.';
+  if (notices?.email === 'failed') {
+    return 'Pago realizado. El correo no se pudo enviar.';
   }
-  return 'Pago realizado. El correo y WhatsApp se envían cuando esas cuentas estén configuradas.';
+  return 'Pago realizado. El correo se envía cuando la automatización está activa.';
 }
 
 interface TimePopover extends HTMLElement {

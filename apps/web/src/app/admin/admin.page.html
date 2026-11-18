@@ -68,11 +68,6 @@
         <ion-segment-button value="usuarios">
           <ion-label>Usuarios</ion-label>
         </ion-segment-button>
-        @if (administrator()) {
-          <ion-segment-button value="pagos">
-            <ion-label>Pagos</ion-label>
-          </ion-segment-button>
-        }
       </ion-segment>
 
       <div
@@ -290,35 +285,6 @@
             }
           </article>
         }
-        </div>
-      } @else if (section() === 'pagos' && administrator()) {
-        <div class="deck">
-        <p class="hint">Esta cuenta recibe el anticipo o el total. Solo un administrador puede verla o cambiarla. La CLABE se guarda cifrada y las transacciones no guardan tarjetas.</p>
-        <article class="editor">
-          <h2>Cuenta de cobro</h2>
-          <ion-input label="Banco" labelPlacement="stacked" fill="outline" autocomplete="off" [value]="payoutBank()" (ionInput)="onPayout('bank', $event)"></ion-input>
-          <ion-input label="Titular" labelPlacement="stacked" fill="outline" autocomplete="off" [value]="payoutHolder()" (ionInput)="onPayout('holder', $event)"></ion-input>
-          <ion-input label="CLABE" labelPlacement="stacked" fill="outline" inputmode="numeric" autocomplete="off" maxlength="18" [value]="payoutClabe()" (ionInput)="onPayout('clabe', $event)"></ion-input>
-          @if (payoutMessage()) {
-            <p class="message">{{ payoutMessage() }}</p>
-          }
-          <ion-button expand="block" (click)="savePayout()" [disabled]="payoutSaving()">Guardar cuenta de cobro</ion-button>
-        </article>
-        <article class="editor">
-          <h2>Transacciones</h2>
-          @if (transactions().length === 0) {
-            <p class="hint">Aún no hay movimientos. Cuando un pago sea válido, aparecerá aquí sin datos de tarjeta.</p>
-          }
-          @for (movement of transactions(); track movement.id) {
-            <div class="card sheet">
-              <h2>{{ transactionStatus[movement.status] }}</h2>
-              <p>{{ formatPesos(movement.amountCents) }}</p>
-              @if (movement.providerReference) {
-                <p class="hint">Referencia {{ movement.providerReference }}</p>
-              }
-            </div>
-          }
-        </article>
         </div>
       } @else {
         <div class="deck">

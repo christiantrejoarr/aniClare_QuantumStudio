@@ -17,6 +17,17 @@ describe('requireGuest', () => {
     });
   });
 
+  it('registra sin teléfono', () => {
+    const guest = requireGuest({
+      givenName: 'Ana',
+      familyName: 'López',
+      email: 'ana@ejemplo.com',
+    });
+
+    expect(guest.phoneE164).toBe('');
+    expect(guest.email).toBe('ana@ejemplo.com');
+  });
+
   it('rechaza un teléfono incompleto', () => {
     expect(() =>
       requireGuest({ givenName: 'Ana', familyName: 'López', phone: '222123', email: 'ana@ejemplo.com' }),

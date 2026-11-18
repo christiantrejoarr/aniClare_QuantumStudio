@@ -6,6 +6,7 @@ import { CatalogExceptionFilter } from './catalog-exception.filter';
 import { ReviseServiceDto } from './revise-service.dto';
 import { TherapistNameDto } from './therapist.dto';
 import { SpecialDayDto, WorkingHoursDto } from './working-hours.dto';
+import { CommunicationDto } from './communication.dto';
 import { PayoutAccountDto } from './payout-account.dto';
 import { ReviseUserDto, UserCredentialsDto } from './user.dto';
 
@@ -128,5 +129,20 @@ export class AdminController {
   @Get('payment-transactions')
   paymentTransactions(@Req() request: Request & { adminUsername?: string }) {
     return this.desk.paymentTransactions(request.adminUsername ?? '');
+  }
+
+  @Get('communication')
+  communication(@Req() request: Request & { adminUsername?: string }) {
+    return this.desk.communication(request.adminUsername ?? '');
+  }
+
+  @Put('communication')
+  saveCommunication(@Body() body: CommunicationDto, @Req() request: Request & { adminUsername?: string }) {
+    return this.desk.saveCommunication(body, request.adminUsername ?? '');
+  }
+
+  @Post('communication/probes')
+  probeCommunication(@Req() request: Request & { adminUsername?: string }) {
+    return this.desk.probeCommunication(request.adminUsername ?? '');
   }
 }

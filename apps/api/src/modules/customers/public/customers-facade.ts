@@ -47,8 +47,10 @@ export class CustomersFacade {
     reservationId: string;
     paymentId: string;
     serviceName: string | null;
+    therapistName: string | null;
     startsAt: string;
     amountCents: number;
+    paymentReference: string | null;
   }): Promise<PaymentNotices> {
     const guest = await this.store.findGuest(input.guestId);
     if (!guest || !this.notifier) {
@@ -93,7 +95,13 @@ function toView(guest: GuestProfile & { id: string }): GuestView {
   };
 }
 
-function paidMessage(input: { serviceName: string | null; startsAt: string; amountCents: number; reservationId: string }): string {
+function paidMessage(input: {
+  serviceName: string | null;
+  therapistName: string | null;
+  startsAt: string;
+  amountCents: number;
+  paymentReference: string | null;
+}): string {
   const amount = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(input.amountCents / 100);
   const when = new Intl.DateTimeFormat('es-MX', {
     weekday: 'short',
@@ -103,5 +111,14 @@ function paidMessage(input: { serviceName: string | null; startsAt: string; amou
     minute: '2-digit',
     timeZone: 'America/Mexico_City',
   }).format(new Date(input.startsAt));
-  return `Tu pago en AniClare quedó registrado.\nServicio: ${input.serviceName || 'Cita'}\nCuándo: ${when}\nMonto: ${amount}\nFolio: ${input.reservationId}`;
+  return [
+    'Pago realizado',
+    input.serviceName || 'Cita',
+    input.therapistName || '',
+    when,
+    `Monto ${amount}`,
+    input.paymentReference ? `Referencia ${input.paymentReference}` : '',
+  ]
+    .filter((line) => line.length > 0)
+    .join('\n');
 }

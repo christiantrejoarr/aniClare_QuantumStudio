@@ -41,5 +41,7 @@
 </ion-content>
 
 @if (guestOpen()) {
-  <app-guest-form (registered)="enterReserve()" (dismissed)="guestOpen.set(false)" />
+  @for (token of [formToken()]; track token) {
+    <app-guest-form (registered)="enterReserve()" (dismissed)="guestOpen.set(false)" />
+  }
 }

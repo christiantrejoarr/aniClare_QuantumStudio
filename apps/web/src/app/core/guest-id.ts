@@ -30,6 +30,11 @@ export function rememberGuest(guest: SavedGuest): void {
   localStorage.setItem(profileKey, JSON.stringify(guest));
 }
 
+export function forgetGuest(): void {
+  localStorage.removeItem(storageKey);
+  localStorage.removeItem(profileKey);
+}
+
 export function registeredGuestId(): string | null {
   return savedGuest()?.id ?? null;
 }

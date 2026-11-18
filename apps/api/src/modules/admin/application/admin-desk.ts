@@ -1,4 +1,5 @@
 import { BookingFacade, ReservationView } from '../../booking/public';
+import { CommunicationSettings, CommunicationsFacade, ReceiptNotices } from '../../communications/public';
 import { CatalogFacade, RegisterServiceCommand, ReviseServiceCommand, ServiceView } from '../../catalog/public';
 import { AdminUserView, IdentityFacade, SessionProfile } from '../../identity/public';
 import { PaymentsFacade, PaymentTransactionView, PayoutAccountView } from '../../payments/public';
@@ -17,6 +18,7 @@ export class AdminDesk {
     private readonly identity: IdentityFacade,
     private readonly scheduling: SchedulingFacade,
     private readonly payments: PaymentsFacade,
+    private readonly communications: CommunicationsFacade,
   ) {}
 
   listReservations(): Promise<ReservationView[]> {
@@ -122,5 +124,23 @@ export class AdminDesk {
   async paymentTransactions(actorUsername: string): Promise<PaymentTransactionView[]> {
     await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede ver las transacciones.');
     return this.payments.transactions();
+  }
+
+  async communication(actorUsername: string): Promise<CommunicationSettings> {
+    await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede ver la comunicación.');
+    return this.communications.settings();
+  }
+
+  async saveCommunication(
+    input: { senderEmail?: string; senderPhone?: string },
+    actorUsername: string,
+  ): Promise<CommunicationSettings> {
+    await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede cambiar la comunicación.');
+    return this.communications.saveSender(input);
+  }
+
+  async probeCommunication(actorUsername: string): Promise<ReceiptNotices> {
+    await this.identity.assertAdministrator(actorUsername, 'Solo una cuenta administrador puede probar la comunicación.');
+    return this.communications.sendProbe();
   }
 }

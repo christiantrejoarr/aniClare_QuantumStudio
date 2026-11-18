@@ -98,6 +98,23 @@ export interface SpecialDayDraft {
   closesAt?: string;
 }
 
+export interface CommunicationSettings {
+  senderEmail: string;
+  senderPhone: string;
+  emailReady: boolean;
+  whatsappReady: boolean;
+}
+
+export interface CommunicationDraft {
+  senderEmail: string;
+  senderPhone: string;
+}
+
+export interface CommunicationProbe {
+  email: 'sent' | 'failed' | 'skipped';
+  whatsapp: 'sent' | 'failed' | 'skipped';
+}
+
 const TOKEN_KEY = 'aniclare.adminToken';
 
 @Injectable({ providedIn: 'root' })
@@ -232,6 +249,18 @@ export class AdminApi {
 
   paymentTransactions(): Observable<PaymentTransaction[]> {
     return this.http.get<PaymentTransaction[]>(`${environment.apiUrl}/admin/payment-transactions`, { headers: this.headers() });
+  }
+
+  communication(): Observable<CommunicationSettings> {
+    return this.http.get<CommunicationSettings>(`${environment.apiUrl}/admin/communication`, { headers: this.headers() });
+  }
+
+  saveCommunication(body: CommunicationDraft): Observable<CommunicationSettings> {
+    return this.http.put<CommunicationSettings>(`${environment.apiUrl}/admin/communication`, body, { headers: this.headers() });
+  }
+
+  probeCommunication(): Observable<CommunicationProbe> {
+    return this.http.post<CommunicationProbe>(`${environment.apiUrl}/admin/communication/probes`, {}, { headers: this.headers() });
   }
 
   private headers(): HttpHeaders {

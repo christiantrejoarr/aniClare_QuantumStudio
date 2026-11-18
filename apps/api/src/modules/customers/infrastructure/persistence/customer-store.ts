@@ -17,16 +17,21 @@ export class CustomerStore {
   constructor(private readonly dataSource: DataSource) {}
 
   async saveGuest(profile: GuestProfile): Promise<GuestRecord> {
-    const existing: { id: string }[] = await this.dataSource.query(
-      `SELECT id FROM customers.guests WHERE lower(email) = $1 AND phone_e164 = $2`,
-      [profile.email, profile.phoneE164],
-    );
+    const existing: { id: string; phone_e164: string }[] = profile.phoneE164
+      ? await this.dataSource.query(
+          `SELECT id, phone_e164 FROM customers.guests WHERE lower(email) = $1 AND phone_e164 = $2`,
+          [profile.email, profile.phoneE164],
+        )
+      : await this.dataSource.query(
+          `SELECT id, phone_e164 FROM customers.guests WHERE lower(email) = $1 ORDER BY created_at ASC LIMIT 1`,
+          [profile.email],
+        );
     if (existing[0]) {
       await this.dataSource.query(
         `UPDATE customers.guests SET given_name = $2, family_name = $3 WHERE id = $1`,
         [existing[0].id, profile.givenName, profile.familyName],
       );
-      return { id: existing[0].id, ...profile };
+      return { id: existing[0].id, ...profile, phoneE164: profile.phoneE164 || existing[0].phone_e164 };
     }
     const id = randomUUID();
     await this.dataSource.query(
