@@ -1,4 +1,4 @@
 export const environment = {
   production: true,
-  apiUrl: 'https://aniclare-api.onrender.com/api',
+  apiUrl: 'http://18.221.105.197/api',
 };
